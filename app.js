@@ -49,6 +49,22 @@
   /* When the orbit films start: once the rooms are all kept, or at the first drag on the house, whichever comes first. */
   let wantOrbit;
   const orbitWanted = new Promise((go) => { wantOrbit = go; });
+  /* GAUSSIAN SPLAT ORBIT (PERFORMANCE PHASE 02, behind a flag; docs/SPLAT-ORBIT.md): with ?orbit=splat (or localStorage
+     'wareef-orbit' = 'splat', or window.SITE_SPLAT_ORBIT = true before this file) the house turns as a trained Gaussian
+     splat (splat/orbit.sog drawn by PlayCanvas, splat/splat-orbit.js) on the same camera path, instead of the orbit films,
+     which are then not downloaded. ?orbit=video, no flag, no WebGL2, a missing asset or a lost GPU context: the films, as
+     before. Everything else (the opening, the flights, the plans, the stops, the floor lights) is unchanged. */
+  const SPLAT_ORBIT = (() => {
+    try {
+      const asked = new URLSearchParams(location.search).get('orbit');
+      if (asked) return asked === 'splat';
+      return window.SITE_SPLAT_ORBIT === true || localStorage.getItem('wareef-orbit') === 'splat';
+    } catch (error) { return false; }
+  })();
+  /* The splat renderer while it is the orbit (null: the films). */
+  let splat = null;
+  let splatShown = null;
+  let splatFailed = () => {};
 
   const loadData = (name) => (fromFile && window.SITE_DATA ? Promise.resolve(window.SITE_DATA[name])
     : fetch(`${name}.json`, { cache: 'no-cache' }).then((r) => r.json()).catch(() => window.SITE_DATA && window.SITE_DATA[name]));
@@ -239,6 +255,7 @@
     const at = orbitPlace();
     Object.assign(frameBox.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
     [video, dragVideo].forEach((film) => Object.assign(film.style, { width: `${at.w}px`, height: `${at.h}px` }));
+    if (splat) splat.resize();
   };
   const duration = () => orbit.seconds;
   const wrapTime = (t) => ((t % duration()) + duration()) % duration();
@@ -249,7 +266,7 @@
   const filmTimeNow = () => shownTime;
   const forwardTime = (film, t) => wrapTime(t);
   const show = () => {};
-  const pauseFilms = () => { if (!video.paused) video.pause(); };
+  const pauseFilms = () => { if (splat) splat.play(0); if (!video.paused) video.pause(); };
   /* The forward film, still, on time t (for the flights, which start and end on known frames). */
   /* The drag copy taken off once the sharp film's frame is up (its own frame callback does it, or two screen frames after
      the seek if the sharp film was already on that frame). */
@@ -269,6 +286,16 @@
     fast = false;
     show(video);
     shownTime = wrapTime(t);
+    /* The splat: put on that angle, done once that frame is on screen (or after 600 ms, as the film's late fallback). */
+    if (splat) {
+      const at = shownTime;
+      let finished = false;
+      const end = () => { if (finished) return; finished = true; if (splatShown === end) splatShown = null; done(); };
+      splatShown = end;
+      splat.setProgress(at / duration());
+      setTimeout(end, 600);
+      return;
+    }
     /* The drag copy is taken off when the sharp film's frame is actually up (onFrame), not at 'seeked', which can come
        before it is painted: hidden then, the sharp film's old frame showed for a moment (owner 12-18: "the screen blinks
        between two orbit films"). A late fallback in case no new frame comes. */
@@ -286,6 +313,7 @@
     if (switching) return;
     if (v < RATE.min * 0.5) { pauseFilms(); return; }
     const rate = clamp(v, RATE.min, RATE.max);
+    if (splat) { splat.play(rate / duration()); return; }
     if (Math.abs(active.playbackRate - rate) > 0.01) active.playbackRate = rate;
     if (active.paused) active.play().catch(() => {});
   };
@@ -306,6 +334,8 @@
     if (scrubSeek.busy || scrubSeek.want === null) return;
     const target = scrubSeek.want;
     scrubSeek.want = null;
+    /* The splat has no seek: the angle is drawn at the next screen frame. */
+    if (splat) { switching = null; splat.play(0); splat.setProgress(target / duration()); return; }
     scrubSeek.busy = true;
     pauseFilms();
     switching = null;
@@ -341,10 +371,10 @@
      inside it. Flights and the rest view still hold the film on exact frames (holdAt), video-only by nature. ---------- */
   let orbitSuspended = false;
   const orbitRenderer = {
-    kind: 'video',
+    get kind() { return splat ? 'splat' : 'video'; },
     /* resolves once the renderer can show any angle (the interaction film is in) */
     initialize: () => window.SiteOrbitReady || Promise.resolve(false),
-    activate() { orbitSuspended = false; placeVideo(); },
+    activate() { orbitSuspended = false; placeVideo(); if (splat) splat.activate(); },
     /* show the angle at progress p (0..1, wraps); coalesced: one seek at a time, always to the latest angle asked for */
     setProgress(p) { if (orbit) scrubTo(p * turnFrames()); },
     /* the angle on screen now, from the frame actually presented */
@@ -352,10 +382,11 @@
     /* the slow turn: rate in turns per second (0 = still) */
     play(turnsPerSecond) { if (!orbit || orbitSuspended) { pauseFilms(); return; } drive(turnsPerSecond * duration()); },
     resize() { placeVideo(); },
-    suspend() { orbitSuspended = true; pauseFilms(); },
-    resume() { orbitSuspended = false; },
+    suspend() { orbitSuspended = true; pauseFilms(); if (splat) splat.suspend(); },
+    resume() { orbitSuspended = false; if (splat) splat.resume(); },
     dispose() {
       pauseFilms();
+      if (splat) { splat.dispose(); splat = null; }
       [video, dragVideo].forEach((film) => {
         const src = film.getAttribute('src');
         film.removeAttribute('src');
@@ -512,6 +543,19 @@
     }
     film.requestVideoFrameCallback(frameUp);
   };
+  /* The splat's frames, as the film's: its angle noted as each frame goes up, the lit floor and the tip moved with it. */
+  let splatFrames = 0;
+  const onSplatFrame = (progress) => {
+    splatFrames += 1;
+    if (splatShown) splatShown();
+    if (switching || !(mode === 'building' || gliding)) return;
+    frameNo += 1;
+    shownTime = wrapTime(progress * duration());
+    showScrub();
+    if (pointer && !drag && !busy && frameNo % 4 === 0) setHover(floorAt(pointer.x, pointer.y));
+    drawGlow();
+    placeTip();
+  };
 
   /* ---------- The turn, as the live orbit feels (ORBIT: 55 s round, waits 4 s after a drag, picks up over 2 s; the drag
      through OrbitControls' damping): the hand's movement is taken up a share at a time, and that becomes how fast the
@@ -555,7 +599,7 @@
     if (mode === 'building' && !busy && !gliding) { pauseFilms(); speed = 0; resumeAt = performance.now() + RESUME_MS; }
   });
   /* Read-only state for measuring. */
-  window.orbitState = () => ({ shownTime, pending, speed, active: 'forward', rate: active.playbackRate, paused: active.paused && autoAt === null, switching: !!switching });
+  window.orbitState = () => ({ shownTime, pending, speed, active: 'forward', rate: active.playbackRate, paused: active.paused && autoAt === null, switching: !!switching, renderer: orbitRenderer.kind, splat: splat ? { ...splat.stats(), frames: splatFrames } : null });
   const loop = (now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -2547,8 +2591,43 @@
       /* At the house the orbit comes first; inside, the rooms ahead do (owner 12-19, iPhone on 3G: "sometimes the orbit
          doesn't work": it waited behind the floor films and the rooms ahead, so a drag at the rest view did nothing). */
       const orbitCalm = () => mode !== 'building' && !!(window.Walkthrough && Walkthrough.prefetching);
-      const films = filmsGo.then(() => fetchWhole(firstSrc, tell('forward'), orbitCalm)
-        .catch(() => (firstSrc === 'orbit-phone.mp4' ? fetchWhole('orbit-drag.mp4', tell('forward'), orbitCalm).catch(() => 'orbit-drag.mp4') : firstSrc)));
+      const filmsFetch = () => fetchWhole(firstSrc, tell('forward'), orbitCalm)
+        .catch(() => (firstSrc === 'orbit-phone.mp4' ? fetchWhole('orbit-drag.mp4', tell('forward'), orbitCalm).catch(() => 'orbit-drag.mp4') : firstSrc));
+      /* GAUSSIAN SPLAT ORBIT: when asked for, tried first at the same moment the films would start; the films are fetched
+         only if it cannot be shown (null: the splat is the orbit). */
+      const startSplat = async () => {
+        if (!SPLAT_ORBIT) return false;
+        let made = null;
+        try {
+          const small = !!(window.SiteTouch && SiteTouch.small);
+          const [pc, mod, camera] = await Promise.all([
+            import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
+            import('./splat/splat-orbit.js'),
+            fetch('splat/orbit-camera.json').then((r) => { if (!r.ok) throw new Error(`orbit-camera.json ${r.status}`); return r.json(); }),
+          ]);
+          made = mod.createSplatOrbit({
+            pc,
+            container: frameBox,
+            camera,
+            splatUrl: (small && orbit.splatPhone) || orbit.splat || 'splat/orbit.sog',
+            maxWidth: small ? 1280 : 1920,
+            adaptive: small,
+            onPresent: onSplatFrame,
+            onError: (why) => splatFailed(made, why),
+          });
+          const ok = await made.initialize();
+          if (!ok) { made.dispose(); return false; }
+          splat = made;
+          window.SiteOrbitKind = 'splat';
+          if (orbitSuspended) splat.suspend(); else splat.activate();
+          return true;
+        } catch (error) {
+          console.warn('[orbit] the splat could not be shown; the orbit films instead:', error);
+          if (made) made.dispose();
+          return false;
+        }
+      };
+      const films = filmsGo.then(startSplat).then((ok) => (ok ? null : filmsFetch()));
       /* The opening film first, alone on the connection (owner 12-17: "there should be no change to how fast the site
          loads"): the orbit films and the 3D model only start once it is in. */
       const openingFile = flights && flights.opening && flights.opening.file;
@@ -2641,19 +2720,41 @@
         await holdAt(at);
         window.SiteOrbitSharp = true;
       };
-      window.SiteOrbitReady = (async () => {
-        const firstUrl = await films;
+      /* The orbit films put up on angle `at` (time), as before the splat. */
+      const filmsUp = async (firstUrl, at) => {
         video.src = firstUrl;
         await filmReady(video);
         dragReady = false;
         if (sharpSrc) sharpenLater(sharpSrc, firstUrl);
         await window.SiteLiveReady;
         scrubRange.max = String(Math.round(duration() * orbit.fps) - 1);
-        await holdAt(flights && flights.opening ? flights.opening.endTime : 0);
+        await holdAt(at);
         shownTime = video.currentTime;
         speed = 0;
         resumeAt = 0;
         video.requestVideoFrameCallback(onFrame(video));
+      };
+      /* The splat lost (its GPU context gone, or any later failure): taken away, and the films fetched and put up on the
+         angle it showed; until they are in, the rest still (the films' poster) stands in the frame. */
+      splatFailed = (which, why) => {
+        console.warn('[orbit] splat stopped:', why);
+        if (!which || splat !== which) return;
+        const at = shownTime;
+        splat = null;
+        window.SiteOrbitKind = 'video';
+        which.dispose();
+        filmsFetch().then((url) => filmsUp(url, at)).catch(() => {});
+      };
+      window.SiteOrbitReady = (async () => {
+        const firstUrl = await films;
+        const restAt = flights && flights.opening ? flights.opening.endTime : 0;
+        if (splat) {
+          await window.SiteLiveReady;
+          scrubRange.max = String(Math.round(duration() * orbit.fps) - 1);
+          await holdAt(restAt);
+          speed = 0;
+          resumeAt = 0;
+        } else await filmsUp(firstUrl, restAt);
         if (REST) {
           /* Up only when the rest view shows the opening's or a way-out film's last frame (the swap is at a drag). */
           shownTime = flights && flights.opening ? flights.opening.endTime : shownTime;

@@ -1,0 +1,206 @@
+/* Wareef A28 — Gaussian splat exterior orbit renderer (PlayCanvas engine, WebGL2).
+   One fixed path: the approved orbit camera of live3d.js orbitCamera(t) (CENTRE, HERO, reach 44 m, rise 10.5 m, vertical
+   fov 30 deg, 16:9, the centring slide setViewOffset from the 72-entry centre table). Progress p in [0,1) wraps: p = film
+   frame / 3240 = film time / 54 s, increasing = the film's own direction. No free camera.
+   Interface (same as app.js window.SiteOrbitRenderer): initialize, activate, setProgress, progress, play, resize, suspend,
+   resume, dispose. Renders only on demand (a progress change, a play rate, a pending splat sort, a resize). */
+
+const TAU = Math.PI * 2;
+
+/* The orbit camera, exactly as live3d.js / work/render-tools/scene.js: position, lookAt(CENTRE) with +Y up, and the view
+   offset (film pixels, 1600 x 900) interpolated from the centre table by the turn angle. */
+export function orbitPose(cam, p) {
+  const f = p * cam.frames;
+  const a = cam.start - (f * TAU) / cam.frames;
+  const pos = [cam.centre[0] + Math.sin(a) * cam.reach, cam.centre[1] + cam.rise, cam.centre[2] + Math.cos(a) * cam.reach];
+  const turn = ((Math.atan2(pos[0] - cam.centre[0], pos[2] - cam.centre[2]) / TAU) + 1) % 1;
+  const t = cam.table; const at = turn * t.length; const k = Math.floor(at) % t.length; const u = at - Math.floor(at);
+  const A = t[k]; const B = t[(k + 1) % t.length];
+  const off = [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u];
+  return { pos, off };
+}
+
+/* The sky behind the splat: the LUT measured from the original film (rig_final.json skyLut), indexed by elevation and
+   |azimuth - sun azimuth|, the same lookup as the dome shader of the reference renders. Drawn small on a 2D canvas
+   (it is a smooth gradient) and stretched by the browser. */
+function skySampler(sky) {
+  const { w, h, data, elev } = sky.lut;
+  return (dx, dy, dz) => {
+    const el = Math.asin(Math.max(-1, Math.min(1, dy)));
+    let az = Math.atan2(dx, dz) - sky.sunAz;
+    az = ((az + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    const u = Math.abs(az) / Math.PI; const v = Math.max(0, Math.min(1, (el - elev[0]) / (elev[1] - elev[0])));
+    const x = Math.max(0, Math.min(w - 1, u * w - 0.5)); const y = Math.max(0, Math.min(h - 1, v * h - 0.5));
+    const x0 = Math.floor(x); const y0 = Math.floor(y); const x1 = Math.min(w - 1, x0 + 1); const y1 = Math.min(h - 1, y0 + 1);
+    const fx = x - x0; const fy = y - y0; const out = [0, 0, 0];
+    for (let c = 0; c < 3; c += 1) {
+      const a00 = data[(y0 * w + x0) * 4 + c]; const a10 = data[(y0 * w + x1) * 4 + c]; const a01 = data[(y1 * w + x0) * 4 + c]; const a11 = data[(y1 * w + x1) * 4 + c];
+      out[c] = (a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy;
+    }
+    return out;
+  };
+}
+
+/* Fill an RGBA buffer (W x H, top row first) with the sky for camera pose (pos, lookAt centre, view offset). */
+export function paintSky(cam, sky, p, W, H, out) {
+  const sample = skySampler(sky);
+  const { pos, off } = orbitPose(cam, p);
+  const z = [pos[0] - cam.centre[0], pos[1] - cam.centre[1], pos[2] - cam.centre[2]]; const zl = Math.hypot(...z); z.forEach((v, i) => { z[i] = v / zl; });
+  let x = [z[2], 0, -z[0]]; const xl = Math.hypot(...x); x = x.map((v) => v / xl); // up x z with up = +Y
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  const f = (H / 2) / Math.tan((cam.fov * Math.PI) / 360); const cx = W / 2 - off[0] * (W / cam.film[0]); const cy = H / 2 - off[1] * (H / cam.film[1]);
+  for (let j = 0; j < H; j += 1) {
+    for (let i = 0; i < W; i += 1) {
+      const xc = (i + 0.5 - cx) / f; const yc = -(j + 0.5 - cy) / f; // camera looks along -z
+      let d = [x[0] * xc + y[0] * yc - z[0], x[1] * xc + y[1] * yc - z[1], x[2] * xc + y[2] * yc - z[2]];
+      const dl = Math.hypot(...d); d = d.map((v) => v / dl);
+      const c = sample(d[0], d[1], d[2]); const o = (j * W + i) * 4;
+      out[o] = Math.round(Math.max(0, Math.min(1, c[0])) * 255); out[o + 1] = Math.round(Math.max(0, Math.min(1, c[1])) * 255); out[o + 2] = Math.round(Math.max(0, Math.min(1, c[2])) * 255); out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {object} o
+ * @param {object} o.pc            the PlayCanvas engine module (vendor/playcanvas.min.mjs, 2.25.0)
+ * @param {HTMLElement} o.container a 16:9 box (the film's place); the renderer fills it
+ * @param {object} o.camera        orbit-camera.json (constants, centre table, sky LUT)
+ * @param {string} o.splatUrl      the compressed splat (.sog)
+ * @param {number} [o.maxWidth]    drawing-buffer cap (default 1920; height follows 16:9)
+ * @param {boolean} [o.adaptive]   lower the drawing buffer when frames are slow (phones)
+ * @param {function} [o.onPresent] called with the progress of every frame put on screen
+ * @param {function} [o.onError]   called once on load failure or context loss (the caller shows its fallback)
+ */
+export function createSplatOrbit(o) {
+  const { pc, container, camera: cam } = o;
+  const maxWidth = o.maxWidth || 1920;
+  let scale = 1; // adaptive drawing-buffer scale
+  let p = 0; let presented = 0; let rate = 0; let suspended = true; let disposed = false; let ready = false;
+  let raf = 0; let last = 0; let want = 0; let skyKey = ''; let rendering = false;
+  const frameTimes = [];
+  const sky = document.createElement('canvas'); sky.className = 'splat-sky';
+  const canvas = document.createElement('canvas'); canvas.className = 'splat-canvas';
+  for (const el of [sky, canvas]) Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', display: 'block' });
+  sky.width = 192; sky.height = 108;
+  const skyCtx = sky.getContext('2d'); const skyImg = skyCtx.createImageData(sky.width, sky.height);
+  container.append(sky, canvas);
+  let app = null; let camEntity = null; let splat = null; let asset = null; let failed = false;
+  const fail = (why) => { if (failed || disposed) return; failed = true; stopLoop(); if (o.onError) o.onError(why); };
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context-lost'); });
+
+  const bufferSize = () => {
+    const r = container.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    let w = Math.round(Math.min(maxWidth, Math.max(320, r.width * dpr)) * scale);
+    w -= w % 16; const h = Math.round((w * 9) / 16);
+    return [w, h];
+  };
+  const applySize = () => {
+    if (!app) return;
+    const [w, h] = bufferSize();
+    if (canvas.width !== w || canvas.height !== h) { app.setCanvasResolution(pc.RESOLUTION_FIXED, w, h); app.renderNextFrame = true; }
+  };
+  const place = (q) => {
+    const { pos, off } = orbitPose(cam, q);
+    camEntity.setPosition(pos[0], pos[1], pos[2]);
+    camEntity.lookAt(cam.centre[0], cam.centre[1], cam.centre[2], 0, 1, 0);
+    // three.js setViewOffset(1600,900,dx,dy,1600,900) == projection m[8] = 2dx/1600, m[9] = -2dy/900 (PlayCanvas projectionOffset)
+    camEntity.camera.camera.projectionOffset = new pc.Vec2((2 * off[0]) / cam.film[0], (-2 * off[1]) / cam.film[1]);
+    const key = q.toFixed(5);
+    if (key !== skyKey) { skyKey = key; paintSky(cam, o.sky || cam.sky, q, sky.width, sky.height, skyImg.data); skyCtx.putImageData(skyImg, 0, 0); }
+  };
+  /* The engine is ticked only from here (its own frame loop is switched off): a frame when the angle changes, while the
+     turn plays, and while a splat sort is pending (the engine's frame:request); none at all while still or suspended. */
+  const request = () => { if (app && !suspended) { app.renderNextFrame = true; want = Math.max(want, 3); startLoop(); } };
+  const tick = (now) => {
+    raf = 0;
+    if (suspended || disposed || failed || !app) return;
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+    if (rate !== 0) { p = (((p + rate * dt) % 1) + 1) % 1; place(p); app.renderNextFrame = true; want = Math.max(want, 2); }
+    app.tick(now);
+    want -= 1;
+    if (want > 0 || rate !== 0 || app.renderNextFrame) startLoop(); else last = 0;
+  };
+  function startLoop() { if (!raf && !suspended && !disposed) raf = requestAnimationFrame(tick); }
+  function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; last = 0; }
+
+  const r = {
+    kind: 'splat',
+    /** loads the engine state and the splat; resolves true when any angle can be shown */
+    async initialize() {
+      try {
+        if (!document.createElement('canvas').getContext('webgl2')) throw new Error('webgl2 unavailable');
+        const device = await pc.createGraphicsDevice(canvas, { deviceTypes: ['webgl2'], alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: !!o.preserveDrawingBuffer, powerPreference: 'high-performance' });
+        const createOptions = new pc.AppOptions();
+        createOptions.graphicsDevice = device;
+        createOptions.componentSystems = [pc.RenderComponentSystem, pc.CameraComponentSystem, pc.GSplatComponentSystem];
+        createOptions.resourceHandlers = [pc.TextureHandler, pc.GSplatHandler];
+        app = new pc.AppBase(canvas);
+        app.init(createOptions);
+        app.autoRender = false;
+        app.setCanvasFillMode(pc.FILLMODE_NONE);
+        applySize();
+        camEntity = new pc.Entity('orbit-camera');
+        // GAMMA_SRGB + TONEMAP_NONE: the gsplat shader writes the trained (display-referred) colours unchanged
+        camEntity.addComponent('camera', { fov: cam.fov, horizontalFov: false, nearClip: 0.5, farClip: 4000, clearColor: new pc.Color(0, 0, 0, 0), aspectRatioMode: pc.ASPECT_MANUAL, aspectRatio: 16 / 9, toneMapping: pc.TONEMAP_NONE, gammaCorrection: pc.GAMMA_SRGB });
+        app.root.addChild(camEntity);
+        asset = new pc.Asset('orbit-splat', 'gsplat', { url: o.splatUrl });
+        app.assets.add(asset);
+        await new Promise((done, bad) => { asset.ready(done); asset.once('error', (e) => bad(new Error(String(e)))); app.assets.load(asset); });
+        if (disposed) return false;
+        splat = new pc.Entity('orbit-splat');
+        splat.addComponent('gsplat', { asset });
+        app.root.addChild(splat);
+        app.systems.gsplat.on('frame:request', () => { if (!suspended) { app.renderNextFrame = true; want = Math.max(want, 2); startLoop(); } });
+        app.on('framerender', () => { rendering = app.autoRender || app.renderNextFrame; });
+        app.on('frameend', () => {
+          if (!rendering) return;
+          rendering = false;
+          presented = p;
+          if (o.adaptive) adapt();
+          if (o.onPresent) o.onPresent(presented);
+        });
+        app.requestAnimationFrame = () => { app.frameRequestId = null; };
+        app.start();
+        place(p);
+        ready = true;
+        return true;
+      } catch (e) {
+        fail(e && e.message ? e.message : String(e));
+        return false;
+      }
+    },
+    activate() { suspended = false; applySize(); place(p); request(); },
+    /** shows the angle at progress q (0..1, wraps) */
+    setProgress(q) { if (!ready) { p = ((q % 1) + 1) % 1; return; } p = ((q % 1) + 1) % 1; place(p); request(); },
+    /** the angle of the frame last put on screen */
+    get progress() { return presented; },
+    /** the slow turn, in turns per second (0 = still) */
+    play(turnsPerSecond) { rate = suspended ? 0 : (turnsPerSecond || 0); if (rate) startLoop(); },
+    resize() { applySize(); if (ready) { place(p); request(); } },
+    /** draw the current angle again (measuring) */
+    redraw() { if (ready) request(); },
+    suspend() { suspended = true; rate = 0; stopLoop(); },
+    resume() { if (failed || disposed) return; suspended = false; if (ready) { place(p); request(); } },
+    dispose() {
+      disposed = true; suspended = true; stopLoop();
+      try { if (splat) splat.destroy(); if (asset) { app.assets.remove(asset); asset.unload(); } if (app) app.destroy(); } catch (e) { /* already gone */ }
+      app = null; splat = null; asset = null; sky.remove(); canvas.remove();
+    },
+    /** measuring only */
+    stats() { return { width: canvas.width, height: canvas.height, scale, ready, suspended, rate, progress: presented, numSplats: asset && asset.resource ? (asset.resource.numSplats || (asset.resource.gsplatData && asset.resource.gsplatData.numSplats) || null) : null }; },
+    canvas,
+    skyCanvas: sky,
+    get app() { return app; },
+  };
+  function adapt() {
+    const now = performance.now(); frameTimes.push(now); while (frameTimes.length > 31) frameTimes.shift();
+    if (frameTimes.length < 31 || rate === 0) return;
+    const gaps = frameTimes.slice(1).map((t, i) => t - frameTimes[i]).sort((a, b) => a - b);
+    const p90 = gaps[Math.floor(gaps.length * 0.9)];
+    if (p90 > 40 && scale > 0.5) { scale = Math.max(0.5, scale * 0.85); frameTimes.length = 0; applySize(); }
+    else if (p90 < 20 && scale < 1) { scale = Math.min(1, scale / 0.85); frameTimes.length = 0; applySize(); }
+  }
+  return r;
+}

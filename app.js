@@ -54,12 +54,16 @@
      splat (splat/orbit.sog drawn by PlayCanvas, splat/splat-orbit.js) on the same camera path, instead of the orbit films,
      which are then not downloaded. ?orbit=video, no flag, no WebGL2, a missing asset or a lost GPU context: the films, as
      before. Everything else (the opening, the flights, the plans, the stops, the floor lights) is unchanged. */
+  /* DEFAULT since 2026-12-20 (owner: "push them to main so that they are the default"): the splat on every device that
+     has WebGL2; ?orbit=video, localStorage 'wareef-orbit' = 'video' or window.SITE_SPLAT_ORBIT = false keep the films.
+     A device without WebGL2, a failed load or a lost GPU context falls back to the films by itself. */
   const SPLAT_ORBIT = (() => {
     try {
       const asked = new URLSearchParams(location.search).get('orbit');
-      if (asked) return asked === 'splat';
-      return window.SITE_SPLAT_ORBIT === true || localStorage.getItem('wareef-orbit') === 'splat';
-    } catch (error) { return false; }
+      if (asked) return asked !== 'video';
+      if (window.SITE_SPLAT_ORBIT === false || localStorage.getItem('wareef-orbit') === 'video') return false;
+      return true;
+    } catch (error) { return true; }
   })();
   /* The splat renderer while it is the orbit (null: the films). */
   let splat = null;

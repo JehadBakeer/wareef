@@ -1,4 +1,4 @@
-# Gaussian splat orbit (PERFORMANCE PHASE 02) — behind a flag
+# Gaussian splat orbit (PERFORMANCE PHASE 02) — the default since 2026-12-20
 
 The exterior orbit can be drawn as a trained 3D Gaussian splat instead of the orbit films. Everything else is unchanged:
 - the opening, the flights in and out of the floors;
@@ -6,12 +6,18 @@ The exterior orbit can be drawn as a trained 3D Gaussian splat instead of the or
 - the floor lights and tips (live3d.js);
 - the UI.
 
-The splat is off unless asked for. The films stay the fallback.
+The splat is the default on every device with WebGL2 (owner, 2026-12-20). The films stay the fallback.
 
-## Switching it on
-- **This visit:** add `?orbit=splat` to the URL. `?orbit=video` forces the films.
-- **This browser:** `localStorage.setItem('wareef-orbit', 'splat')`.
-- **Site-wide:** set `window.SITE_SPLAT_ORBIT = true` in a script before `app.js`. This only takes effect once it is verified on the owner's devices.
+## Switching it off
+- **This visit:** add `?orbit=video` to the URL (`?orbit=splat` forces the splat).
+- **This browser:** `localStorage.setItem('wareef-orbit', 'video')`.
+- **Site-wide (rollback):** set `window.SITE_SPLAT_ORBIT = false` in a script before `app.js`, or revert the default commit.
+
+## Phones: what is drawn
+Only the part of the 16:9 frame inside the stage is drawn (an upright phone sees about a quarter of it), as its own
+cropped projection of the same camera, at the screen's resolution (up to 3.0 MP on a phone, 1920 x 1080 on a computer).
+While the view moves the buffer may shrink (phone down to 0.35, computer to 0.5) when frame times are slow; the first
+still frame is full size again.
 
 The films are used instead when any of these happens:
 - WebGL2 is missing;

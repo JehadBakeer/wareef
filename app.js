@@ -2612,7 +2612,7 @@
           const small = !!(window.SiteTouch && SiteTouch.small);
           const [pc, mod, camera] = await Promise.all([
             import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
-            import('./splat/splat-orbit.js?v=20261220sb'),
+            import('./splat/splat-orbit.js?v=20261220sc'),
             fetch('splat/orbit-camera.json').then((r) => { if (!r.ok) throw new Error(`orbit-camera.json ${r.status}`); return r.json(); }),
           ]);
           made = mod.createSplatOrbit({
@@ -2628,6 +2628,9 @@
             clip: () => stageBox(),
             maxPixels: small ? 3.0e6 : 1920 * 1080,
             motionScale: small ? 0.7 : 1,
+            /* iPhone measured (12-20): the cost is mostly per Gaussian, not per pixel; at half size it still ran 25-30
+               fps while moving, so a phone may go down to 0.35 while moving to hold 30. Still frames stay full size. */
+            minScale: small ? 0.35 : 0.5,
             adaptive: true,
             slowMs: small ? 40 : 22,
             fastMs: small ? 20 : 18,

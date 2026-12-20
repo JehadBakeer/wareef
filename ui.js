@@ -439,6 +439,8 @@
     if (screen === 'plan' && hintsSeen.planAuto) planAutoNow = false;
     screen = name;
     root.dataset.screen = name;
+    root.classList.remove('wx-going', 'wx-leaving');
+    if (name !== 'rest' && name !== 'rise') root.classList.remove('wx-plan-early');
     try { paintPlanBar(); } catch (error) { /* set up below */ }
     html.classList.toggle('wx-plan-on', name === 'plan' || name === 'rise-plan');
     if (name !== 'room') { closeMenu(); }
@@ -735,6 +737,7 @@
     const h = H();
     if (!h || h.busy || h.mode !== 'building') return;
     freeFrom = true;
+    root.classList.add('wx-going');
     /* The card laid out before the film, so the film lands exactly where the plan will sit (owner 12-18). */
     planCtx = { reason: 'free', level, touched: true, back: null };
     renderFoot();
@@ -742,6 +745,7 @@
     pv.mix = 0;
     applyPlan();
     await h.enterFloor(level);
+    if (screen === 'rest' && h.mode === 'building') root.classList.remove('wx-going');
   };
   let freeFrom = false;
   $.guidedBtn.addEventListener('click', () => { unlockAll(); goGround(); });
@@ -1041,6 +1045,12 @@
     const flat = Math.min(box.w / bw, boxH / bh);
     const turned = Math.min(box.w / bh, boxH / bw);
     planRot = turned > flat * 1.08 ? Math.PI / 2 : 0;
+    /* Upright phones (owner 12-20: "sometimes the ui make the floor plan too small"): the strips above and below the plan
+       are only kept where the plan would run under the card's buttons. */
+    if (!fill && !sideLayout) {
+      pad = cardPadFor(box, pv ? pv.level : planCtx.level, planRot);
+      lastPad = pad;
+    }
     if (pv) {
       const st = stageRect();
       pv.box = { x: box.x - st.left, y: box.y - st.top, w: box.w, h: box.h, r: box.r };
@@ -1053,9 +1063,34 @@
     return box;
   };
   const cardPad = () => (lastPad ? { ...lastPad } : null);
+  /* The card's top and bottom strips for a floor (phones and tablets): 54 px each, for Outside the house at the top and
+     Whole plan and the zoom at the bottom, unless the plan, drawn taller into them, still leaves room beside it in the
+     card's corners for those buttons (a tall, narrow floor on an upright phone: it was drawn about a fifth smaller). */
+  const PAD_FULL = 54;
+  const cardPadFor = (box, level, rot) => {
+    const full = { t: PAD_FULL, b: PAD_FULL };
+    if (!box || level == null || (H() && !H().plans)) return full;
+    const b = boundsOf(level);
+    const S = planSize();
+    const bw = (b.x1 - b.x0) * S.w;
+    const bh = (b.y1 - b.y0) * S.h;
+    const q = Math.abs(Math.sin(rot || 0)) > 0.5;
+    const ew = q ? bh : bw;
+    const eh = q ? bw : bh;
+    const zoomEl = root.querySelector('.wx-zoom');
+    const need = Math.max($.whole.offsetWidth || 110, (zoomEl && zoomEl.offsetWidth) || 90, $.houseBtn.offsetWidth ? 62 : 0) + 16;
+    /* "you are in ..." sits in the top strip: kept there */
+    const top = $.here.hidden ? 8 : PAD_FULL;
+    const tight = Math.min((box.w - 2 * need) / ew, (box.h - top - 8) / eh);
+    const wide = Math.min(box.w / ew, (box.h - 2 * PAD_FULL) / eh);
+    if (!(tight > wide * 1.02)) return full;
+    const spare = Math.max(0, box.h - top - 8 - eh * tight);
+    return { t: top + spare / 2, b: 8 + spare / 2 };
+  };
   const makeView = (level, box = cardBox || relayout(true)) => {
     const st = stageRect();
     const v = { level, box: { x: box.x - st.left, y: box.y - st.top, w: box.w, h: box.h, r: box.r || 28 }, bounds: { ...boundsOf(level) }, zoom: 1, panX: 0, panY: 0, mix: 1, rot: planRot, pad: cardPad() };
+    if (cardBox && root.classList.contains('wx-cardpad') && !sideLayout) v.pad = cardPadFor(box, level, planRot);
     v.zoom = baseZoom(v);
     return v;
   };
@@ -1139,8 +1174,10 @@
     if (!pv) { done(); return; }
     const id = (tweenId += 1);
     const from = { zoom: pv.zoom, panX: pv.panX, panY: pv.panY, mix: pv.mix == null ? 1 : pv.mix, bounds: { ...pv.bounds } };
+    const padFrom = pv.pad ? { ...pv.pad } : null;
+    const padTo = target.pad && padFrom ? { ...target.pad } : null;
     const to = { zoom: target.zoom ?? from.zoom, panX: target.panX ?? from.panX, panY: target.panY ?? from.panY, mix: target.mix ?? from.mix, bounds: target.bounds || from.bounds };
-    if (!ms) { Object.assign(pv, to, { bounds: { ...to.bounds } }); applyPlan(); done(); return; }
+    if (!ms) { Object.assign(pv, to, { bounds: { ...to.bounds } }); if (padTo) pv.pad = padTo; applyPlan(); done(); return; }
     const t0 = performance.now();
     const step = () => {
       if (id !== tweenId || !pv) { done(); return; }
@@ -1151,6 +1188,7 @@
       pv.panY = from.panY + (to.panY - from.panY) * e;
       pv.mix = from.mix + (to.mix - from.mix) * e;
       ['x0', 'y0', 'x1', 'y1'].forEach((key) => { pv.bounds[key] = from.bounds[key] + (to.bounds[key] - from.bounds[key]) * e; });
+      if (padTo) pv.pad = { t: padFrom.t + (padTo.t - padFrom.t) * e, b: padFrom.b + (padTo.b - padFrom.b) * e };
       applyPlan();
       if (k < 1) requestAnimationFrame(step); else done();
     };
@@ -1425,7 +1463,7 @@
   /* Tabs */
   const paintTabs = () => {
     const h = H();
-    const level = h && h.planLevel != null ? h.planLevel : (pv ? pv.level : 0);
+    const level = h && h.planLevel != null ? h.planLevel : (planCtx && planCtx.level != null ? planCtx.level : (pv ? pv.level : 0));
     if (!$.tabs.children.length) {
       [0, 1, 2].forEach((lv) => {
         const b = Object.assign(document.createElement('button'), { type: 'button' });
@@ -1467,7 +1505,12 @@
     await tweenView({ zoom: homeZoom(), panX: 0, panY: 0 }, 250);
     await h.switchFloor(level);
     switching = false;
-    if (pv && pv.level !== h.planLevel) { pv.level = h.planLevel; await tweenView({ bounds: boundsOf(h.planLevel), zoom: homeZoom(), panX: 0, panY: 0 }, reduce ? 0 : 420); }
+    if (pv && pv.level !== h.planLevel) {
+      pv.level = h.planLevel;
+      const pad = root.classList.contains('wx-cardpad') && !sideLayout ? cardPadFor(cardBox, h.planLevel, pv.rot) : null;
+      await tweenView({ bounds: boundsOf(h.planLevel), zoom: homeZoom(), panX: 0, panY: 0, pad }, reduce ? 0 : 420);
+      if (pad) lastPad = pad;
+    }
     paintTabs();
     renderFoot();
   };
@@ -1606,6 +1649,13 @@
     planCtx.back = null;
     h.exitFloor();
   });
+  /* Out to the house (owner 12-20): the plan screen fades away as the film starts and the film opens out of the card. */
+  window.addEventListener('site-floor-leave', () => {
+    if (screen !== 'plan') return;
+    root.classList.add('wx-leaving');
+    html.classList.remove('wx-plan-on');
+    closePop();
+  });
   /* The minimap's own "outside the house" (owner 12-19: in its empty area, not a separate button): from a room, out to
      the floor's plan and on out to the house. */
   window.addEventListener('mini-house', () => {
@@ -1633,7 +1683,9 @@
     const h = H();
     const g = G();
     if (!h) return;
-    const level = h.planLevel != null ? h.planLevel : (pv ? pv.level : 0);
+    /* Before the floor is open (its film still flying) the floor being gone to, so the buttons written for the card's
+       size are the ones it will have (they were the other floor's tall sheet, and the plan grew once it landed). */
+    const level = h.planLevel != null ? h.planLevel : (planCtx && planCtx.level != null ? planCtx.level : (pv ? pv.level : 0));
     const back = planCtx.back;
     let sheetStyle = false;
     let title = '';
@@ -2210,6 +2262,13 @@
     if (!h) return;
     const mode = h.mode;
     const inside = ['rise', 'plan', 'room'].includes(screen);
+    /* Into a floor (owner 12-20): the rest view's buttons go as the film starts, and the plan screen (grey ground, tabs,
+       card, buttons) comes in under the film's second half, so the film lands in a card that is already there instead
+       of everything appearing at once after it. */
+    const fl = window.SiteFlight;
+    if (screen === 'rest' && (mode === 'moving' || (h.busy && fl && fl.toPlan))) root.classList.add('wx-going');
+    const early = (screen === 'rest' || screen === 'rise') && !!fl && fl.toPlan && fl.t > 0.6;
+    if (early && !root.classList.contains('wx-plan-early')) { root.classList.add('wx-plan-early'); html.classList.add('wx-plan-on'); }
     /* From the rest view into a floor (a floor clicked on the house, or a floor button): its plan, free. */
     if (screen === 'rest' && mode === 'floor' && !rising) {
       const lv = h.planLevel != null ? h.planLevel : 0;

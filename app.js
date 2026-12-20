@@ -895,6 +895,9 @@
       if (token !== flightToken) return;
       const t = smoother(clamp((meta.mediaTime * fps) / moveFrames, 0, 1));
       placeFlight(mix(from(), to(), t));
+      /* how far the flight has come, for the interface to bring its plan screen in (or take it away) with the film
+         (owner 12-20: "i dont like how the ui behaves in the orbit goes to floor and viceverca") */
+      window.SiteFlight = { toPlan: !!toPlan, t };
       if (fill) setPlanFill(null, toPlan ? clamp((t - 0.6) / 0.4, 0, 1) : clamp(1 - t / 0.4, 0, 1));
       if (first) {
         first = false;
@@ -906,8 +909,8 @@
       flightVideo.requestVideoFrameCallback(onVideoFrame);
     };
     flightVideo.requestVideoFrameCallback(onVideoFrame);
-    flightVideo.onended = () => { flightVideo.onended = null; done(token === flightToken); };
-    flightVideo.play().catch(() => done(false));
+    flightVideo.onended = () => { flightVideo.onended = null; window.SiteFlight = null; done(token === flightToken); };
+    flightVideo.play().catch(() => { window.SiteFlight = null; done(false); });
   });
   const PEEK_OUT = 0.6;
   const flightRunning = () => !flightVideo.paused;
@@ -1095,6 +1098,14 @@
 
   /* ---------- Out of a plan to the orbit (tour.js exitFloor): the flight back from the angle it came in by, else from the
      street side, as the live site's arc returns there when it has no angle to go back to ---------- */
+  /* The card's rounded clip on the films eased open to the whole stage. */
+  const openFlightClip = (ms) => {
+    const from = flightBox.style.clipPath;
+    if (!from) return;
+    const anim = flightBox.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round 0px)` }], { duration: ms, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' });
+    if (live && live.canvas) live.canvas.style.clipPath = '';
+    anim.onfinish = () => { flightBox.style.clipPath = ''; anim.cancel(); };
+  };
   async function exitFloor(rate = 1, startAt = 0) {
     if (busy || mode !== 'floor') return;
     busy = true;
@@ -1115,7 +1126,16 @@
         to: outLanding(),
         rate: hurried ? 1 : rate,
         startAt: hurried ? 0 : startAt,
-        onFirst: () => { setMode('moving'); clearPlan(); window.Sound && Sound.play('out', { seconds: hurried ? 0.9 : 1.4 }); },
+        onFirst: () => {
+          setMode('moving');
+          /* The film opens out of the card to the whole screen as it flies (it played inside the card, with the card's
+             tabs and buttons round it, until the very end: owner 12-20). The plan is put away a frame after the film's
+             first frame is up, so no empty card shows between them. */
+          openFlightClip(Math.max(500, Math.min(900, ((hurried ? item.outFastFrames : item.outFrames) / (flights.fps || 60)) * 450)));
+          window.dispatchEvent(new CustomEvent('site-floor-leave'));
+          requestAnimationFrame(() => requestAnimationFrame(() => { if (mode === 'moving') clearPlan(); }));
+          window.Sound && Sound.play('out', { seconds: hurried ? 0.9 : 1.4 });
+        },
       });
       if (ok) {
         await holding;

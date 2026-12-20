@@ -830,7 +830,7 @@
      One room at a time: a newly selected room's fog is there at once (owner 12-20: "make it appear instantly"; the
      films of the floor shown are fetched when its plan opens) while the last one thins away; once nothing is selected
      the film pauses and nothing is drawn. */
-  const FOG = { dir: 'fog/', meta: null, metaWanted: null, keep: 3, outSeconds: 0.7, swapSeconds: 0.35, blobs: new Map(), floorsFetched: new Set() };
+  const FOG = { dir: 'fog/', meta: null, metaWanted: null, keep: 3, rate: 0.35, outSeconds: 1.3, swapSeconds: 1.0, blobs: new Map(), floorsFetched: new Set() };
   const fogMeta = () => {
     if (!FOG.metaWanted) FOG.metaWanted = fetch(`${FOG.dir}fog.json`).then((r) => (r.ok ? r.json() : null)).then((m) => { FOG.meta = m; return m; }).catch(() => null);
     return FOG.metaWanted;
@@ -856,32 +856,64 @@
   const fogCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const fogScene = new THREE.Scene();
   const fogQuad = new THREE.PlaneGeometry(1, 1);
-  const fogMaterial = (texture, room) => new THREE.ShaderMaterial({
+  /* The films play slowly (owner 12-20: "make the animation way slower"): FOG.rate of their speed, each new frame
+     blended in from the one before so the slow fog still moves smoothly. When a room's fog goes, it spreads past the
+     room's edges into the rooms around as it thins (owner 12-20: "make the edges spill into other rooms as they fade"):
+     the quad reaches SPILL past the room's corner of the plan for that. */
+  const SPILL = 1.4;
+  const fogMaterial = (texA, texB, room) => new THREE.ShaderMaterial({
     uniforms: {
-      film: { value: texture },
+      filmA: { value: texA },
+      filmB: { value: texB },
+      /* which of the two holds the newer frame (0 A, 1 B), and how far it has blended in */
+      newer: { value: 0 },
+      blend: { value: 1 },
       /* the film's layout: coverage plane height and the light plane's top, as parts of the frame */
       plane: { value: new THREE.Vector4(room.size[1] / room.frame[1], (room.size[1] + room.pad) / room.frame[1], (room.size[1] / 2) / room.frame[1], (room.size[0] / 2) / room.frame[0]) },
       centre: { value: new THREE.Vector2(0.5, 0.5) },
       aspect: { value: (room.size[0] / room.size[1]) },
       grow: { value: 0 },
       fade: { value: 0 },
+      spill: { value: 0 },
       /* evens the rooms out (tools/fog publish): the film's fog thickened or thinned as optical depth */
       gain: { value: room.gain || 1 },
       sRange: { value: new THREE.Vector2(1, 3) },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4((modelMatrix * vec4(position, 1.0)).xy, 0.0, 1.0); }',
     fragmentShader: `
-      uniform sampler2D film; uniform vec4 plane; uniform vec2 centre; uniform float aspect; uniform float grow; uniform float fade; uniform float gain; uniform vec2 sRange;
+      uniform sampler2D filmA; uniform sampler2D filmB; uniform float newer; uniform float blend;
+      uniform vec4 plane; uniform vec2 centre; uniform float aspect; uniform float grow; uniform float fade; uniform float spill; uniform float gain; uniform vec2 sRange;
       varying vec2 vUv;
       const vec3 STEEL = vec3(0.3686, 0.5608, 0.6510); /* #5E8FA6 */
+      const float SPILL = ${SPILL.toFixed(2)};
+      const float THIN = 0.3;
+      /* the older frame blending into the newer */
+      float pair(float va, float vb) { return mix(mix(vb, va, newer), mix(va, vb, newer), blend); }
+      vec2 coverUv(vec2 f) { f = clamp(f, 0.0, 1.0); return vec2(f.x, 1.0 - (1.0 - f.y) * plane.x); }
+      float cover2(vec2 f) {
+        vec2 uv = coverUv(f);
+        return pair(texture2D(filmA, uv).g, texture2D(filmB, uv).g);
+      }
       void main() {
-        float down = 1.0 - vUv.y;
-        float a = texture2D(film, vec2(vUv.x, 1.0 - down * plane.x)).g;
+        /* the quad reaches past the room; the film sits in its middle, spreading out from the room's middle as it goes */
+        vec2 f = 0.5 + (vUv - 0.5) * SPILL;
+        f = centre + (f - centre) / (1.0 + 0.38 * spill);
+        if (f.x < 0.0 || f.y < 0.0 || f.x > 1.0 || f.y > 1.0) discard;
+        float a = cover2(f);
+        if (spill > 0.0) {
+          vec2 d = vec2(0.035 / aspect, 0.035) * spill;
+          a = a * 0.4 + 0.15 * (cover2(f + vec2(d.x, 0.0)) + cover2(f - vec2(d.x, 0.0)) + cover2(f + vec2(0.0, d.y)) + cover2(f - vec2(0.0, d.y)));
+        }
         if (a < 0.004) discard;
         a = 1.0 - pow(1.0 - min(a, 0.995), gain);
-        float s = texture2D(film, vec2(vUv.x * plane.w, 1.0 - plane.y - clamp(down, 0.01, 0.99) * plane.z)).g;
-        /* rolling in from the room's middle, the front following the fog's own billows */
-        float r = length((vUv - centre) * vec2(aspect, 1.0)) / max(aspect, 1.0);
+        /* only the thick fog (owner 12-20: "remove the less thick parts"): thin wisps cut away, with a soft edge */
+        a *= smoothstep(THIN, THIN + 0.12, a);
+        if (a < 0.004) discard;
+        float down = clamp(1.0 - f.y, 0.01, 0.99);
+        vec2 suv = vec2(f.x * plane.w, 1.0 - plane.y - down * plane.z);
+        float s = pair(texture2D(filmA, suv).g, texture2D(filmB, suv).g);
+        /* rolling in from the room's middle, the front following the fog's own billows (grow 1: there at once) */
+        float r = length((f - centre) * vec2(aspect, 1.0)) / max(aspect, 1.0);
         float front = grow * 1.5 - 0.2;
         float reach = 1.0 - smoothstep(front - 0.22, front, r + (0.5 - a) * 0.35);
         /* thinning away: the thin parts go first */
@@ -917,19 +949,37 @@
     Object.assign(video.style, { position: 'fixed', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
     video.src = FOG.blobs.get(fogUrl(meta)) || fogUrl(meta);
     document.body.append(video);
-    const texture = new THREE.VideoTexture(video);
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
-    const material = fogMaterial(texture, meta);
+    /* uploaded as video frames (isVideoTexture: three sizes them by the video, not by the element), but only when told */
+    const plain = () => Object.assign(new THREE.Texture(video), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, isVideoTexture: true, update() {} });
+    const texA = plain();
+    const texB = plain();
+    const material = fogMaterial(texA, texB, meta);
     material.uniforms.sRange.value.fromArray(FOG.meta.sRange || [1, 3]);
     const mesh = new THREE.Mesh(fogQuad, material);
     const [u0, v0, u1, v1] = meta.crop;
     mesh.position.set(u0 + u1 - 1, 1 - (v0 + v1), 0);
-    mesh.scale.set((u1 - u0) * 2, (v1 - v0) * 2, 1);
+    mesh.scale.set((u1 - u0) * 2 * SPILL, (v1 - v0) * 2 * SPILL, 1);
     mesh.frustumCulled = false;
-    const film = { key, name, level, video, texture, mesh, meta, failed: false };
+    const film = { key, name, level, video, texA, texB, mesh, meta, failed: false, frames: 0, frameAt: 0 };
     video.addEventListener('error', () => { film.failed = true; });
+    video.defaultPlaybackRate = FOG.rate;
+    video.playbackRate = FOG.rate;
+    /* each new frame goes into the older of the two textures and blends in over one frame's time */
+    const newFrame = () => {
+      if (film.frames === 0) { texA.needsUpdate = true; texB.needsUpdate = true; material.uniforms.newer.value = 0; }
+      else {
+        const into = material.uniforms.newer.value < 0.5 ? 1 : 0;
+        (into ? texB : texA).needsUpdate = true;
+        material.uniforms.newer.value = into;
+      }
+      film.frames += 1;
+      film.frameAt = performance.now();
+    };
+    film.newFrame = newFrame;
+    if (video.requestVideoFrameCallback) {
+      const watch = () => { if (fogFilms.get(key) !== film) return; newFrame(); video.requestVideoFrameCallback(watch); };
+      video.requestVideoFrameCallback(watch);
+    } else film.everyDraw = true;
     fogFilms.set(key, film);
     /* the last few films stay, paused; older ones are let go */
     while (fogFilms.size > FOG.keep) {
@@ -940,7 +990,8 @@
       old.video.removeAttribute('src');
       old.video.load();
       old.video.remove();
-      old.texture.dispose();
+      old.texA.dispose();
+      old.texB.dispose();
       old.mesh.material.dispose();
     }
     return film;
@@ -1045,6 +1096,9 @@
       const u = item.film.mesh.material.uniforms;
       u.grow.value = item.grow;
       u.fade.value = item.fade;
+      u.spill.value = item.state === 'out' ? 1 - item.fade : 0;
+      if (item.film.everyDraw && ready) item.film.newFrame();
+      u.blend.value = item.film.everyDraw ? 1 : Math.min(1, (performance.now() - item.film.frameAt) / (1000 / ((FOG.meta.fps || 20) * FOG.rate)));
     }
     const busy = fogActive.length > 0;
     const shown = fogActive.filter((item) => item.film.video.readyState >= 2);

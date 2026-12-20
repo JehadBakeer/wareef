@@ -173,7 +173,7 @@
      (owner 12-17: the first screen must come up as fast as before); app.js picks it up through window.Live3DReady. -->
 <script>
 window.Live3DReady = new Promise((done) => {
-  const list = ['https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js', 'live3d.js?v=20261219pf'];
+  const list = ['https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js', 'live3d.js?v=20261220a'];
   list.forEach((src, i) => {
     const s = Object.assign(document.createElement('script'), { src, async: false });
     if (i === list.length - 1) { s.onload = () => done(window.Live3D || null); s.onerror = () => done(null); }

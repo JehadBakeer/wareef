@@ -827,12 +827,31 @@
      fog's coverage on top, its light at half size below. Here only the selected room's film plays, drawn as one small
      quad over its corner of the plan; its colour comes from the coverage and the light (dense = steel blue, thin =
      lighter and see-through, lit tops lighter, creases darker), laid over the plan normally (no glow, no added light).
-     One room at a time: a newly selected room rolls in while the last one thins away; once nothing is selected the
-     film pauses and nothing is drawn. */
-  const FOG = { dir: 'fog/', meta: null, metaWanted: null, keep: 3, inSeconds: 1.4, outSeconds: 0.7, swapSeconds: 0.35 };
+     One room at a time: a newly selected room's fog is there at once (owner 12-20: "make it appear instantly"; the
+     films of the floor shown are fetched when its plan opens) while the last one thins away; once nothing is selected
+     the film pauses and nothing is drawn. */
+  const FOG = { dir: 'fog/', meta: null, metaWanted: null, keep: 3, outSeconds: 0.7, swapSeconds: 0.35, blobs: new Map(), floorsFetched: new Set() };
   const fogMeta = () => {
     if (!FOG.metaWanted) FOG.metaWanted = fetch(`${FOG.dir}fog.json`).then((r) => (r.ok ? r.json() : null)).then((m) => { FOG.meta = m; return m; }).catch(() => null);
     return FOG.metaWanted;
+  };
+  const fogUrl = (meta) => `${FOG.dir}${window.SiteTouch && SiteTouch.small ? 'phone/' : ''}${meta.file}`;
+  /* A floor's films, fetched one at a time when its plan first opens (ground about 2.8 MB, phones 1.1 MB), so a room's
+     fog shows the moment it is pointed at. Kept as blobs for the visit (all floors: 6.6 MB, phones 2.7 MB). */
+  const fogFetchFloor = async (level) => {
+    if (FOG.floorsFetched.has(level)) return;
+    FOG.floorsFetched.add(level);
+    const meta = await fogMeta();
+    const rooms = meta && meta.floors[level];
+    if (!rooms) return;
+    for (const name of Object.keys(rooms)) {
+      const url = fogUrl(rooms[name]);
+      if (FOG.blobs.has(url)) continue;
+      try {
+        const response = await fetch(url);
+        if (response.ok) FOG.blobs.set(url, URL.createObjectURL(await response.blob()));
+      } catch (error) { /* the film then streams when its room is pointed at */ }
+    }
   };
   const fogCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const fogScene = new THREE.Scene();
@@ -896,8 +915,7 @@
     video.setAttribute('playsinline', '');
     video.setAttribute('aria-hidden', 'true');
     Object.assign(video.style, { position: 'fixed', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
-    const small = window.SiteTouch && SiteTouch.small;
-    video.src = `${FOG.dir}${small ? 'phone/' : ''}${meta.file}`;
+    video.src = FOG.blobs.get(fogUrl(meta)) || fogUrl(meta);
     document.body.append(video);
     const texture = new THREE.VideoTexture(video);
     texture.minFilter = THREE.LinearFilter;
@@ -946,9 +964,9 @@
     }
     if (!film || film.failed) return;
     const back = fogActive.find((item) => item.film === film);
-    if (back) { back.state = 'in'; return; }
+    if (back) { back.state = 'in'; back.fade = 1; return; }
     film.mesh.material.uniforms.centre.value.fromArray(fogCentre(film));
-    fogActive.push({ film, state: 'in', grow: 0, fade: 1 });
+    fogActive.push({ film, state: 'in', grow: 1, fade: 1 });
     const played = film.video.play();
     if (played && played.catch) played.catch(() => {});
   };
@@ -995,7 +1013,7 @@
     planRect = rect;
     fogLevel = level;
     if (rooms) rooms.forEach((room) => { if (room.button) fogButtons[room.name] = room.button; });
-    fogMeta();
+    fogFetchFloor(level);
   };
   /* want: room name -> weight (0.95 picked, 0.8 pointed at or named by the guide). Only the strongest gets fog. */
   let fogWant = null;
@@ -1018,8 +1036,8 @@
       if (item.film.failed || item.film.level !== planLevel) { video.pause(); fogActive.splice(i, 1); continue; }
       const ready = video.readyState >= 2;
       if (item.state === 'in') {
-        if (ready) item.grow = Math.min(1, item.grow + dt / FOG.inSeconds);
-        item.fade = Math.min(1, item.fade + dt / FOG.swapSeconds);
+        item.grow = 1;
+        item.fade = 1;
       } else {
         item.fade = Math.max(0, item.fade - dt / (item.outSeconds || FOG.outSeconds));
         if (item.fade <= 0 || !ready) { video.pause(); fogActive.splice(i, 1); continue; }

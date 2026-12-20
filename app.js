@@ -1402,7 +1402,6 @@
     if (liveOk) live.hidePlan();
     mistWanted = false;
   };
-  let cardClip = null; /* the card's box while the plan sits in the card (mistClip) */
   const drawPlan = async () => {
     if (mode !== 'floor' || !planFloor) return;
     const img = await planImage(planFloor);
@@ -1430,12 +1429,10 @@
       shapes.style.clipPath = `inset(${b.y}px ${stageBox().width - b.x - b.w}px ${stageBox().height - b.y - b.h}px ${b.x}px round ${r}px)`;
       /* a floor switch film plays inside the card too */
       flightBox.style.clipPath = shapes.style.clipPath;
-      cardClip = { b, r };
-      if (live && live.canvas) live.canvas.style.clipPath = mistClip();
+      if (live && live.canvas) live.canvas.style.clipPath = shapes.style.clipPath;
     } else {
       pen.drawImage(img, at.x, at.y, at.w, at.h);
       shapes.style.clipPath = '';
-      cardClip = null;
     }
     placePlan();
     window.dispatchEvent(new CustomEvent('site-plan-drawn'));
@@ -1496,27 +1493,20 @@
     });
     guideLit.forEach((name) => { if (!(name in want)) want[name] = 0.8; }); /* the guard room has no shape on the plan, only its mist */
     if (liveOk && planFloor && mistFits()) { showMist(); live.setRooms(planFloor.level, want); mistWanted = true; }
+    else document.documentElement.classList.remove('wx-mist');
   };
   /* The new interface (2026-12-17, owner: "keep the floor plan fog over rooms when i hover"): the mist over the card's
-     plan, clipped to the card. A plan turned upright (phones) turns the fog's canvas with it (live3d placeOver), so the
-     fog shows there too (owner 12-20: "on phone when I press a room the fog should appear"). */
-  const mistFits = () => true;
-  /* The card's box as a clip of the fog's canvas, which sits on the plan picture (turned with it): the box's corners in
-     the canvas's own pixels. */
-  const mistClip = () => {
-    if (!cardClip) return '';
-    const at = planPlace();
-    const { b, r } = cardClip;
-    if (!at.rot) return `inset(${b.y - at.y}px ${at.x + at.w - b.x - b.w}px ${at.y + at.h - b.y - b.h}px ${b.x - at.x}px round ${r}px)`;
-    const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map((p) => fromStage(p, at));
-    return `polygon(${corners.map(([u, v]) => `${(u * at.w).toFixed(1)}px ${(v * at.h).toFixed(1)}px`).join(', ')})`;
-  };
+     plan, clipped to the card. 2026-12-20 owner: "remove the fog and add a highlight that fits the theme and colour": the
+     fog is off everywhere (no films fetched or drawn); the room's own shape lights in steel blue instead (ui.css
+     .plan-shapes polygon.hot), on phones too. live3d.js keeps the fog player, unused. */
+  const ROOM_FOG = false;
+  const mistFits = () => ROOM_FOG && (!planView || !planView.box || Math.abs(Math.sin(planPlace().rot || 0)) < 0.01);
   const showMist = () => {
     if (!liveOk || mode !== 'floor' || !planFloor) return;
     document.documentElement.classList.toggle('wx-mist', mistFits());
     if (!mistFits()) { live.hidePlan(); mistWanted = false; return; }
     live.showPlan(planFloor.level, planPlace(), planFloor.rooms);
-    live.canvas.style.clipPath = mistClip();
+    live.canvas.style.clipPath = shapes.style.clipPath;
     mistWanted = true;
   };
   /* The room under a point of the screen (the card's pointer, ui.js), lit as the old plan lit it; its stop, or null. */

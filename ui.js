@@ -1299,7 +1299,7 @@
     pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
   };
   const closePop = () => { popItem = null; pop.hidden = true; labelItems.forEach((i) => i.el.classList.remove('is-picked')); };
-  /* A pressed room keeps its fog on touch screens (owner 12-20: "on phone when I press a room the fog should appear")
+  /* A pressed room stays lit on touch screens (owner 12-20: a pressed room should show; its steel-blue highlight, ui.css)
      until another room or a spot off the rooms is pressed, or anything else on the screen. */
   const litRoom = (name) => { const h = H(); if (screen === 'plan' && h && h.hoverPlanRoom) h.hoverPlanRoom(name); };
   document.addEventListener('pointerdown', (e) => {
@@ -1565,7 +1565,7 @@
   $.hit.addEventListener('pointerleave', () => { labelItems.forEach((i) => i.el.classList.remove('is-hot')); hoverStop = null; $.hit.style.cursor = ''; if (H() && H().hoverPlanAt) H().hoverPlanAt(null); });
   $.hit.addEventListener('pointerup', (event) => {
     if (screen !== 'plan' || !gesture || gesture.moved || pointers.size > 1 || !H() || !H().hoverPlanAt) return;
-    const stop = H().hoverPlanAt(event.clientX, event.clientY); /* lights the pressed room with its fog; on touch it stays lit (litRoom) */
+    const stop = H().hoverPlanAt(event.clientX, event.clientY); /* lights the pressed room; on touch it stays lit (litRoom) */
     /* A room pressed anywhere opens its window (owner 12-18: "when I press the room, anywhere in the room, open a window
        similar to the one before the UI revamp"); a second press on it, a double click, or the window's button goes in. */
     if (!stop) { closePop(); return; }

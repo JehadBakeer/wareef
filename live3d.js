@@ -264,9 +264,7 @@
   const MIST_RATIO = 0.75;
   /* Places both canvases over a picture's rect on the stage (CSS pixels) and sizes them by ratio. */
   const placeOver = (rect, ratio = ORBIT_RATIO) => {
-    /* rect.rot: the plan picture turned upright about its middle (phones), and the fog's canvas with it */
-    const turn = rect.rot ? `rotate(${rect.rot}rad)` : '';
-    [canvas, bandCanvas].forEach((item) => Object.assign(item.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`, transform: turn, transformOrigin: '50% 50%' }));
+    [canvas, bandCanvas].forEach((item) => Object.assign(item.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }));
     const w = Math.max(1, Math.round(rect.w * ratio));
     const h = Math.max(1, Math.round(rect.h * ratio));
     if (renderer && (canvas.width !== w || canvas.height !== h)) renderer.setSize(w, h, false);

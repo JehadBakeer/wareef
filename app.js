@@ -2612,7 +2612,7 @@
           const small = !!(window.SiteTouch && SiteTouch.small);
           const [pc, mod, camera] = await Promise.all([
             import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
-            import('./splat/splat-orbit.js'),
+            import('./splat/splat-orbit.js?v=20261220sb'),
             fetch('splat/orbit-camera.json').then((r) => { if (!r.ok) throw new Error(`orbit-camera.json ${r.status}`); return r.json(); }),
           ]);
           made = mod.createSplatOrbit({
@@ -2620,9 +2620,14 @@
             container: frameBox,
             camera,
             splatUrl: (small && orbit.splatPhone) || orbit.splat || 'splat/orbit.sog',
-            maxWidth: small ? 1280 : 1920,
-            /* The drawing buffer follows the measured frame times everywhere (1920 x 1080 kept while it holds 60 fps; a
-               phone keeps 1280 wide while it holds 30), down to half size at most (docs/SPLAT-ORBIT.md). */
+            /* Only the part of the frame inside the stage is drawn (an upright phone sees about a quarter of the 16:9
+               frame), at the screen's own resolution: up to 1920 x 1080 pixels on a computer, about 3 million on a phone
+               (an iPhone's whole screen at 3x). While the view moves the buffer may be drawn smaller if the measured
+               frame times call for it (60 fps on a computer, 30 on a phone), down to half size; it is back to full size on
+               the first still frame (docs/SPLAT-ORBIT.md). */
+            clip: () => stageBox(),
+            maxPixels: small ? 3.0e6 : 1920 * 1080,
+            motionScale: small ? 0.7 : 1,
             adaptive: true,
             slowMs: small ? 40 : 22,
             fastMs: small ? 20 : 18,

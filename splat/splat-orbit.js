@@ -67,15 +67,27 @@ export function paintSky(cam, sky, p, W, H, out) {
  * @param {HTMLElement} o.container a 16:9 box (the film's place); the renderer fills it
  * @param {object} o.camera        orbit-camera.json (constants, centre table, sky LUT)
  * @param {string} o.splatUrl      the compressed splat (.sog)
- * @param {number} [o.maxWidth]    drawing-buffer cap (default 1920; height follows 16:9)
+ * @param {number} [o.maxPixels]   drawing-buffer cap in pixels (default 1920 x 1080); below it the buffer is the visible
+ *                                 part of the frame at the screen's own resolution
+ * @param {function} [o.clip]      returns the rect (client px) the frame is seen through (the stage); only the part of the
+ *                                 16:9 frame inside it is drawn, with the same camera (an equivalent cropped projection)
  * @param {boolean} [o.adaptive]   lower the drawing buffer when frames are slow (phones)
  * @param {function} [o.onPresent] called with the progress of every frame put on screen
  * @param {function} [o.onError]   called once on load failure or context loss (the caller shows its fallback)
  */
 export function createSplatOrbit(o) {
   const { pc, container, camera: cam } = o;
-  const maxWidth = o.maxWidth || 1920;
-  let scale = 1; // adaptive drawing-buffer scale
+  const maxPixels = o.maxPixels || 1920 * 1080;
+  /* The drawing buffer is the visible part of the frame at native resolution (up to maxPixels) whenever the view stands
+     still; while it moves (drag, glide, slow turn) it may be drawn smaller, by `scale`, if the measured frame times call for
+     it, and it is back to full size on the first still frame (MOTION_MS after the last move). */
+  let scale = o.motionScale || 1; // adaptive scale used while moving
+  let drawScale = 1; // the scale of the buffer now
+  let lastMoveAt = -1e9; let shownP = null;
+  const MOTION_MS = 120;
+  /* The visible part of the frame: crop = the window into the full 16:9 frame in its NDC (x0..x1 left to right, y1..y0
+     top to bottom); css = where the canvas sits in the container. */
+  let crop = { cx: 0, cy: 0, sx: 1, sy: 1 }; let css = null;
   let p = 0; let presented = 0; let rate = 0; let suspended = true; let disposed = false; let ready = false;
   let raf = 0; let last = 0; let want = 0; let skyKey = ''; let rendering = false;
   const frameTimes = []; let lastP90 = null;
@@ -89,16 +101,37 @@ export function createSplatOrbit(o) {
   const fail = (why) => { if (failed || disposed) return; failed = true; stopLoop(); if (o.onError) o.onError(why); };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context-lost'); });
 
-  const bufferSize = () => {
-    const r = container.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    let w = Math.round(Math.min(maxWidth, Math.max(320, r.width * dpr)) * scale);
-    w -= w % 16; const h = Math.round((w * 9) / 16);
-    return [w, h];
+  const measure = () => {
+    const R = container.getBoundingClientRect();
+    if (!(R.width > 0 && R.height > 0)) return null;
+    const V0 = o.clip ? o.clip() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const x0 = Math.max(R.left, V0.left); const x1 = Math.min(R.right, V0.right);
+    const y0 = Math.max(R.top, V0.top); const y1 = Math.min(R.bottom, V0.bottom);
+    if (!(x1 - x0 >= 1 && y1 - y0 >= 1)) return null;
+    return { R, x0, x1, y0, y1 };
   };
-  const applySize = () => {
+  const bufferSize = (sc) => {
+    const m = measure();
+    if (!m) return [320, 180];
+    const dpr = window.devicePixelRatio || 1;
+    const cw = (m.x1 - m.x0) * dpr; const ch = (m.y1 - m.y0) * dpr;
+    const k = Math.min(1, Math.sqrt(maxPixels / (cw * ch))) * sc;
+    return [Math.max(16, Math.round(cw * k)), Math.max(16, Math.round(ch * k))];
+  };
+  const applySize = (sc = drawScale) => {
+    const m = measure();
+    if (m) {
+      const { R } = m;
+      const nx0 = ((m.x0 - R.left) / R.width) * 2 - 1; const nx1 = ((m.x1 - R.left) / R.width) * 2 - 1;
+      const ny0 = 1 - ((m.y0 - R.top) / R.height) * 2; const ny1 = 1 - ((m.y1 - R.top) / R.height) * 2;
+      crop = { cx: (nx0 + nx1) / 2, cy: (ny0 + ny1) / 2, sx: (nx1 - nx0) / 2, sy: (ny0 - ny1) / 2 };
+      const box = { left: `${m.x0 - R.left}px`, top: `${m.y0 - R.top}px`, width: `${m.x1 - m.x0}px`, height: `${m.y1 - m.y0}px` };
+      const key = JSON.stringify(box);
+      if (key !== css) { css = key; Object.assign(canvas.style, box); }
+    }
+    drawScale = sc;
     if (!app) return;
-    const [w, h] = bufferSize();
+    const [w, h] = bufferSize(sc);
     if (canvas.width !== w || canvas.height !== h) { app.setCanvasResolution(pc.RESOLUTION_FIXED, w, h); app.renderNextFrame = true; }
   };
   const place = (q) => {
@@ -106,7 +139,16 @@ export function createSplatOrbit(o) {
     camEntity.setPosition(pos[0], pos[1], pos[2]);
     camEntity.lookAt(cam.centre[0], cam.centre[1], cam.centre[2], 0, 1, 0);
     // three.js setViewOffset(1600,900,dx,dy,1600,900) == projection m[8] = 2dx/1600, m[9] = -2dy/900 (PlayCanvas projectionOffset)
-    camEntity.camera.camera.projectionOffset = new pc.Vec2((2 * off[0]) / cam.film[0], (-2 * off[1]) / cam.film[1]);
+    const ox = (2 * off[0]) / cam.film[0]; const oy = (-2 * off[1]) / cam.film[1];
+    /* Only the visible window of the 16:9 frame, as its own projection: NDC' = (NDC - c) / s, i.e. the same camera with
+       tan(fov'/2) = tan(fov/2) * sy, aspect' = 16/9 * sx / sy and offset' = (offset + c) / s. Pixel for pixel the same
+       picture as the full frame cropped, at the buffer's own resolution. */
+    const c = camEntity.camera;
+    const fov = (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * crop.sy) * 180) / Math.PI;
+    const aspect = ((16 / 9) * crop.sx) / crop.sy;
+    if (c.fov !== fov) c.fov = fov;
+    if (c.aspectRatio !== aspect) c.aspectRatio = aspect;
+    c.camera.projectionOffset = new pc.Vec2((ox + crop.cx) / crop.sx, (oy + crop.cy) / crop.sy);
     const key = q.toFixed(5);
     if (key !== skyKey) { skyKey = key; paintSky(cam, o.sky || cam.sky, q, sky.width, sky.height, skyImg.data); skyCtx.putImageData(skyImg, 0, 0); }
   };
@@ -118,9 +160,14 @@ export function createSplatOrbit(o) {
     if (suspended || disposed || failed || !app) return;
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
     if (rate !== 0) { p = (((p + rate * dt) % 1) + 1) % 1; place(p); app.renderNextFrame = true; want = Math.max(want, 2); }
+    if (shownP !== p) { shownP = p; lastMoveAt = now; }
+    const moving = rate !== 0 || now - lastMoveAt < MOTION_MS;
+    const sc = moving ? scale : 1;
+    if (sc !== drawScale) applySize(sc);
     app.tick(now);
     want -= 1;
-    if (want > 0 || rate !== 0 || app.renderNextFrame) startLoop(); else last = 0;
+    /* Kept going until the first still frame is drawn at full size. */
+    if (want > 0 || rate !== 0 || app.renderNextFrame || drawScale !== 1) startLoop(); else last = 0;
   };
   function startLoop() { if (!raf && !suspended && !disposed) raf = requestAnimationFrame(tick); }
   function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; last = 0; }
@@ -189,7 +236,7 @@ export function createSplatOrbit(o) {
       app = null; splat = null; asset = null; sky.remove(); canvas.remove();
     },
     /** measuring only */
-    stats() { return { width: canvas.width, height: canvas.height, scale, p90: lastP90 && +lastP90.toFixed(1), ready, suspended, rate, progress: presented, numSplats: asset && asset.resource ? (asset.resource.numSplats || (asset.resource.gsplatData && asset.resource.gsplatData.numSplats) || null) : null }; },
+    stats() { return { width: canvas.width, height: canvas.height, cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight, dpr: window.devicePixelRatio || 1, scale, drawScale, p90: lastP90 && +lastP90.toFixed(1), ready, suspended, rate, progress: presented, numSplats: asset && asset.resource ? (asset.resource.numSplats || (asset.resource.gsplatData && asset.resource.gsplatData.numSplats) || null) : null }; },
     canvas,
     skyCanvas: sky,
     get app() { return app; },
@@ -203,6 +250,7 @@ export function createSplatOrbit(o) {
   let ceiling = 1; let upAt = 0;
   function adapt() {
     const now = performance.now();
+    if (rate === 0 && now - lastMoveAt >= MOTION_MS) { frameTimes.length = 0; return; } // only frames while moving count
     if (frameTimes.length && now - frameTimes[frameTimes.length - 1] > 150) frameTimes.length = 0;
     frameTimes.push(now); while (frameTimes.length > 31) frameTimes.shift();
     if (frameTimes.length < 31) return;
@@ -211,8 +259,8 @@ export function createSplatOrbit(o) {
     lastP90 = p90;
     if (p90 > slowMs && scale > minScale) {
       if (now - upAt < 3000) ceiling = Math.max(minScale, scale * 0.85);
-      scale = Math.max(minScale, scale * 0.85); frameTimes.length = 0; applySize();
-    } else if (p90 < fastMs && scale < ceiling - 1e-6) { scale = Math.min(ceiling, scale / 0.85); upAt = now; frameTimes.length = 0; applySize(); }
+      scale = Math.max(minScale, scale * 0.85); frameTimes.length = 0;
+    } else if (p90 < fastMs && scale < ceiling - 1e-6) { scale = Math.min(ceiling, scale / 0.85); upAt = now; frameTimes.length = 0; }
   }
   return r;
 }

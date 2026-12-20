@@ -78,7 +78,7 @@ export function createSplatOrbit(o) {
   let scale = 1; // adaptive drawing-buffer scale
   let p = 0; let presented = 0; let rate = 0; let suspended = true; let disposed = false; let ready = false;
   let raf = 0; let last = 0; let want = 0; let skyKey = ''; let rendering = false;
-  const frameTimes = [];
+  const frameTimes = []; let lastP90 = null;
   const sky = document.createElement('canvas'); sky.className = 'splat-sky';
   const canvas = document.createElement('canvas'); canvas.className = 'splat-canvas';
   for (const el of [sky, canvas]) Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', display: 'block' });
@@ -189,18 +189,30 @@ export function createSplatOrbit(o) {
       app = null; splat = null; asset = null; sky.remove(); canvas.remove();
     },
     /** measuring only */
-    stats() { return { width: canvas.width, height: canvas.height, scale, ready, suspended, rate, progress: presented, numSplats: asset && asset.resource ? (asset.resource.numSplats || (asset.resource.gsplatData && asset.resource.gsplatData.numSplats) || null) : null }; },
+    stats() { return { width: canvas.width, height: canvas.height, scale, p90: lastP90 && +lastP90.toFixed(1), ready, suspended, rate, progress: presented, numSplats: asset && asset.resource ? (asset.resource.numSplats || (asset.resource.gsplatData && asset.resource.gsplatData.numSplats) || null) : null }; },
     canvas,
     skyCanvas: sky,
     get app() { return app; },
   };
+  /* Adaptive drawing buffer, measured on every run of frames put up back to back (a drag, a glide, the slow turn), not only
+     the slow turn: the p90 of the gaps between presented frames over the last 30. Slower than the target (o.slowMs) the
+     buffer steps down by 15 % (to half at most); comfortably faster (o.fastMs) it steps back up toward the cap. A gap over
+     150 ms is the view standing still, not a slow frame, and starts the count again. */
+  const slowMs = o.slowMs || 22; const fastMs = o.fastMs || 18; const minScale = o.minScale || 0.5;
+  /* No pumping: a step up that has to be taken back within 3 s makes the lower size the ceiling from then on. */
+  let ceiling = 1; let upAt = 0;
   function adapt() {
-    const now = performance.now(); frameTimes.push(now); while (frameTimes.length > 31) frameTimes.shift();
-    if (frameTimes.length < 31 || rate === 0) return;
+    const now = performance.now();
+    if (frameTimes.length && now - frameTimes[frameTimes.length - 1] > 150) frameTimes.length = 0;
+    frameTimes.push(now); while (frameTimes.length > 31) frameTimes.shift();
+    if (frameTimes.length < 31) return;
     const gaps = frameTimes.slice(1).map((t, i) => t - frameTimes[i]).sort((a, b) => a - b);
     const p90 = gaps[Math.floor(gaps.length * 0.9)];
-    if (p90 > 40 && scale > 0.5) { scale = Math.max(0.5, scale * 0.85); frameTimes.length = 0; applySize(); }
-    else if (p90 < 20 && scale < 1) { scale = Math.min(1, scale / 0.85); frameTimes.length = 0; applySize(); }
+    lastP90 = p90;
+    if (p90 > slowMs && scale > minScale) {
+      if (now - upAt < 3000) ceiling = Math.max(minScale, scale * 0.85);
+      scale = Math.max(minScale, scale * 0.85); frameTimes.length = 0; applySize();
+    } else if (p90 < fastMs && scale < ceiling - 1e-6) { scale = Math.min(ceiling, scale / 0.85); upAt = now; frameTimes.length = 0; applySize(); }
   }
   return r;
 }

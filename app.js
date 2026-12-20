@@ -1119,7 +1119,7 @@
         entered = null;
         backInOrbit(clamp((item.endSpeed || 0) / (item.fullSpeed || 1), 0, 1));
         await frame();
-        hideFlight();
+        if (splat) fadeOffFlight(); else hideFlight();
         setPlanFill(null, 0);
         busy = false;
         syncOrbitButton();
@@ -1184,8 +1184,18 @@
     restOnFlight = false;
     const o = flights && flights.opening;
     if (o && !REST) await holdAt(o.endTime);
-    hideFlight();
+    if (splat) await fadeOffFlight(); else hideFlight();
   };
+  /* GAUSSIAN SPLAT ORBIT: a film's last frame and the splat's frame on the same angle line up exactly but their light
+     differs slightly (the splat's lighting is a reconstruction, docs/SPLAT-ORBIT.md), so where a film hands over to the
+     splat it fades off over the same quarter second as the rest still does, instead of cutting. */
+  const fadeOffFlight = () => new Promise((done) => {
+    const token = flightToken;
+    const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+    const end = () => { fade.cancel(); if (token === flightToken) hideFlight(); done(); };
+    fade.onfinish = end;
+    fade.oncancel = () => done();
+  });
   /* The opening fills the whole screen while it comes down to the street (2026-12-19, owner: "the phone version still has
      the brown bars in the landing"): on a screen standing upright the orbit's place keeps most of the house's width and
      leaves bars above and below; the film covers the screen until the rise, then eases into the rest view's place as it
@@ -2611,7 +2621,11 @@
             camera,
             splatUrl: (small && orbit.splatPhone) || orbit.splat || 'splat/orbit.sog',
             maxWidth: small ? 1280 : 1920,
-            adaptive: small,
+            /* The drawing buffer follows the measured frame times everywhere (1920 x 1080 kept while it holds 60 fps; a
+               phone keeps 1280 wide while it holds 30), down to half size at most (docs/SPLAT-ORBIT.md). */
+            adaptive: true,
+            slowMs: small ? 40 : 22,
+            fastMs: small ? 20 : 18,
             onPresent: onSplatFrame,
             onError: (why) => splatFailed(made, why),
           });

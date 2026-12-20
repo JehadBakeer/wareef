@@ -886,7 +886,7 @@
       varying vec2 vUv;
       const vec3 STEEL = vec3(0.3686, 0.5608, 0.6510); /* #5E8FA6 */
       const float SPILL = ${SPILL.toFixed(2)};
-      const float THIN = 0.3;
+      const float THIN = 0.06;
       /* the older frame blending into the newer */
       float pair(float va, float vb) { return mix(mix(vb, va, newer), mix(va, vb, newer), blend); }
       vec2 coverUv(vec2 f) { f = clamp(f, 0.0, 1.0); return vec2(f.x, 1.0 - (1.0 - f.y) * plane.x); }
@@ -906,7 +906,8 @@
         }
         if (a < 0.004) discard;
         a = 1.0 - pow(1.0 - min(a, 0.995), gain);
-        /* only the thick fog (owner 12-20: "remove the less thick parts"): thin wisps cut away, with a soft edge */
+        /* only a faint haze is cut away (12-20 the films became one dense blanket that leaks through doorways, so the
+           leak's soft thinning edge stays: owner "the edges are not hard") */
         a *= smoothstep(THIN, THIN + 0.12, a);
         if (a < 0.004) discard;
         float down = clamp(1.0 - f.y, 0.01, 0.99);
@@ -922,7 +923,8 @@
         if (cover < 0.004) discard;
         vec3 light = STEEL + (1.0 - STEEL) * 0.62;
         vec3 tone = mix(light, STEEL, smoothstep(0.10, 0.72, a));
-        float lit = clamp((sRange.x + s * (sRange.y - sRange.x)) / 2.3, 0.55, 1.3);
+        /* the billows' light: sunlit tops a little brighter, the folds between them a soft grey-blue (not dark holes) */
+        float lit = clamp(0.68 + 0.42 * (sRange.x + s * (sRange.y - sRange.x) - 1.3) / 2.3, 0.6, 1.12);
         vec3 colour = clamp(tone * lit, 0.0, 1.0);
         float alpha = cover * 0.9;
         gl_FragColor = vec4(colour * alpha, alpha);

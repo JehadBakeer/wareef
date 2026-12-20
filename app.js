@@ -1402,6 +1402,7 @@
     if (liveOk) live.hidePlan();
     mistWanted = false;
   };
+  let cardClip = null; /* the card's box while the plan sits in the card (mistClip) */
   const drawPlan = async () => {
     if (mode !== 'floor' || !planFloor) return;
     const img = await planImage(planFloor);
@@ -1429,10 +1430,12 @@
       shapes.style.clipPath = `inset(${b.y}px ${stageBox().width - b.x - b.w}px ${stageBox().height - b.y - b.h}px ${b.x}px round ${r}px)`;
       /* a floor switch film plays inside the card too */
       flightBox.style.clipPath = shapes.style.clipPath;
-      if (live && live.canvas) live.canvas.style.clipPath = shapes.style.clipPath;
+      cardClip = { b, r };
+      if (live && live.canvas) live.canvas.style.clipPath = mistClip();
     } else {
       pen.drawImage(img, at.x, at.y, at.w, at.h);
       shapes.style.clipPath = '';
+      cardClip = null;
     }
     placePlan();
     window.dispatchEvent(new CustomEvent('site-plan-drawn'));
@@ -1495,14 +1498,25 @@
     if (liveOk && planFloor && mistFits()) { showMist(); live.setRooms(planFloor.level, want); mistWanted = true; }
   };
   /* The new interface (2026-12-17, owner: "keep the floor plan fog over rooms when i hover"): the mist over the card's
-     plan, clipped to the card; the mist is drawn unturned, so a plan turned upright (phones) has only the shape's light. */
-  const mistFits = () => !planView || !planView.box || Math.abs(Math.sin(planPlace().rot || 0)) < 0.01;
+     plan, clipped to the card. A plan turned upright (phones) turns the fog's canvas with it (live3d placeOver), so the
+     fog shows there too (owner 12-20: "on phone when I press a room the fog should appear"). */
+  const mistFits = () => true;
+  /* The card's box as a clip of the fog's canvas, which sits on the plan picture (turned with it): the box's corners in
+     the canvas's own pixels. */
+  const mistClip = () => {
+    if (!cardClip) return '';
+    const at = planPlace();
+    const { b, r } = cardClip;
+    if (!at.rot) return `inset(${b.y - at.y}px ${at.x + at.w - b.x - b.w}px ${at.y + at.h - b.y - b.h}px ${b.x - at.x}px round ${r}px)`;
+    const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map((p) => fromStage(p, at));
+    return `polygon(${corners.map(([u, v]) => `${(u * at.w).toFixed(1)}px ${(v * at.h).toFixed(1)}px`).join(', ')})`;
+  };
   const showMist = () => {
     if (!liveOk || mode !== 'floor' || !planFloor) return;
     document.documentElement.classList.toggle('wx-mist', mistFits());
     if (!mistFits()) { live.hidePlan(); mistWanted = false; return; }
     live.showPlan(planFloor.level, planPlace(), planFloor.rooms);
-    live.canvas.style.clipPath = shapes.style.clipPath;
+    live.canvas.style.clipPath = mistClip();
     mistWanted = true;
   };
   /* The room under a point of the screen (the card's pointer, ui.js), lit as the old plan lit it; its stop, or null. */
@@ -2300,6 +2314,12 @@
       const entry = cx == null ? null : roomAtPoint(cx, cy);
       if (entry !== hoverRoom) setHoverRoom(entry);
       return entry && entry.walkable ? entry.room.stop : null;
+    },
+    /* A room lit by name (ui.js: a pressed room's dot on touch screens), or none. */
+    hoverPlanRoom(name) {
+      if (mode !== 'floor' || !planFloor) return;
+      const entry = name ? planRooms.find((item) => item.room.name === name) || null : null;
+      if (entry !== hoverRoom) setHoverRoom(entry);
     },
     get planView() { return planView; },
     /* Plan picture (0..1) to the stage and back, through the plan as it is placed now. */

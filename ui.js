@@ -1264,12 +1264,12 @@
       const el = document.createElement(go ? 'button' : 'span');
       el.className = `wx-label${go ? ' is-go' : ''}`;
       el.textContent = go ? roomName(room.stop) : num(tr(room.name));
-      const item = { el, uv: room.button, go, stop: room.stop };
+      const item = { el, uv: room.button, go, stop: room.stop, name: room.name };
       if (go) {
         el.type = 'button';
         el.setAttribute('aria-label', t('goRoom', roomName(room.stop)));
         /* phones: a dot; the first tap opens its little window, the second (or the window) goes in */
-        el.addEventListener('click', () => { if (popItem !== item) openPop(item); else goToRoom(room.stop); });
+        el.addEventListener('click', () => { if (popItem !== item) { openPop(item); litRoom(item.name); } else goToRoom(room.stop); });
       } else el.setAttribute('aria-hidden', 'true');
       $.labels.append(el);
       return item;
@@ -1299,7 +1299,14 @@
     pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
   };
   const closePop = () => { popItem = null; pop.hidden = true; labelItems.forEach((i) => i.el.classList.remove('is-picked')); };
-  document.addEventListener('pointerdown', (e) => { if (popItem && !e.target.closest('.wx-dotpop, .wx-label') && e.target !== $.hit) closePop(); }, true);
+  /* A pressed room keeps its fog on touch screens (owner 12-20: "on phone when I press a room the fog should appear")
+     until another room or a spot off the rooms is pressed, or anything else on the screen. */
+  const litRoom = (name) => { const h = H(); if (screen === 'plan' && h && h.hoverPlanRoom) h.hoverPlanRoom(name); };
+  document.addEventListener('pointerdown', (e) => {
+    const off = !e.target.closest('.wx-dotpop, .wx-label') && e.target !== $.hit;
+    if (popItem && off) closePop();
+    if (off && e.pointerType !== 'mouse') litRoom(null);
+  }, true);
   /* Outside the house sits in the card's empty space (owner 12-19): sideways, at the top of the side column; upright,
      in the wider margin beside the plan; in the card's top strip only when neither has room. */
   const placeHouse = (st) => {
@@ -1558,8 +1565,7 @@
   $.hit.addEventListener('pointerleave', () => { labelItems.forEach((i) => i.el.classList.remove('is-hot')); hoverStop = null; $.hit.style.cursor = ''; if (H() && H().hoverPlanAt) H().hoverPlanAt(null); });
   $.hit.addEventListener('pointerup', (event) => {
     if (screen !== 'plan' || !gesture || gesture.moved || pointers.size > 1 || !H() || !H().hoverPlanAt) return;
-    const stop = H().hoverPlanAt(event.clientX, event.clientY);
-    if (event.pointerType !== 'mouse') setTimeout(() => H() && H().hoverPlanAt(null), 700);
+    const stop = H().hoverPlanAt(event.clientX, event.clientY); /* lights the pressed room with its fog; on touch it stays lit (litRoom) */
     /* A room pressed anywhere opens its window (owner 12-18: "when I press the room, anywhere in the room, open a window
        similar to the one before the UI revamp"); a second press on it, a double click, or the window's button goes in. */
     if (!stop) { closePop(); return; }

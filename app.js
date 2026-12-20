@@ -866,6 +866,9 @@
      the frame (laid on the card's plan, no turn needed). */
   const useTall = () => !!(flights && flights.tall && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })()
     && !!planView && Math.abs(Math.sin(planView.rot || 0)) > 0.5;
+  /* An upright out-film is a reversed copy of its in-film (made from it, all frames moving): outTallFrames if given, else
+     inTallFrames, else the wide in-film's count. */
+  const tallMoveFrames = (item) => item.outTallFrames || item.inTallFrames || item.inFrames;
   const inFilm = (item) => (item && useTall() && item.inTall) || (item && item.in);
   const outFilm = (item) => (item && useTall() && item.outTall) || (item && item.out);
   const isTall = (src) => !!(src && flights && flights.tall && /-tall\.mp4$/.test(src));
@@ -1071,7 +1074,7 @@
          stays up under the film while the film fades in over it for 260 ms, instead of cutting to the film (2026-12-09,
          the jump going into a floor). */
       const ok = await playFlight(inFilm(near.item), {
-        moveFrames: near.item.inFrames,
+        moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
         dissolve: IN_DISSOLVE_MS,
         onFirst: () => {
@@ -1141,7 +1144,9 @@
       const tallOut = useTall() && item.outTall;
       const hurried = rate > 1.01 && (tallOut ? item.outFastTall : item.outFast) && item.outFastFrames;
       const ok = await playFlight(hurried ? (tallOut ? item.outFastTall : item.outFast) : outFilm(item), {
-        moveFrames: Math.max(1, hurried ? ((item.outFrames - 60) * (item.outFastFrames - 1)) / (item.outFrames - 1) : item.outFrames - 60),
+        /* an upright out-film is its in-film reversed (owner 12-20: "the three out are reverses of the three in"): it moves
+           over all its frames, with no hold at the end */
+        moveFrames: tallOut && !hurried ? Math.max(1, tallMoveFrames(item)) : Math.max(1, hurried ? ((item.outFrames - 60) * (item.outFastFrames - 1)) / (item.outFrames - 1) : item.outFrames - 60),
         toPlan: false,
         to: outLanding(),
         rate: hurried ? 1 : rate,
@@ -2280,7 +2285,7 @@
         const time = k * PEEK_OUT;
         flightVideo.pause();
         if (Math.abs(flightVideo.currentTime - time) > 0.004) flightVideo.currentTime = time;
-        const t = smoother(clamp((time * fps) / Math.max(1, item.outFrames - 60), 0, 1));
+        const t = smoother(clamp((time * fps) / Math.max(1, isTall(flightVideo.dataset.src) ? tallMoveFrames(item) : item.outFrames - 60), 0, 1));
         placeFlight(isTall(flightVideo.dataset.src) ? mix(tallPlanPlace(), tallOrbitPlace(), t) : mix(planPlace(), outLanding(), t));
         flightBox.style.opacity = '1';
         flightBox.hidden = false;

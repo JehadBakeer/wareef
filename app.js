@@ -849,8 +849,8 @@
       if (busy || mode !== 'building' || hoverLevel !== level) return;
       const near = nearestFlight(level);
       /* At the rest view the flight player IS the picture on screen (the opening's last frame): only fetch. */
-      if (near && restOnFlight) keepFilms([near.item.in]);
-      else if (near && flightVideo.dataset.src !== near.item.in) loadFlight(near.item.in);
+      if (near && restOnFlight) keepFilms([inFilm(near.item)]);
+      else if (near && flightVideo.dataset.src !== inFilm(near.item)) loadFlight(inFilm(near.item));
     }, 350);
   }
   /* Placed by a transform on the graphics card (no layout each frame). */
@@ -858,9 +858,27 @@
   const filmTransform = (at, w, h) => (at.rot
     ? `translate(${at.x + at.w / 2}px, ${at.y + at.h / 2}px) rotate(${at.rot}rad) translate(${-at.w / 2}px, ${-at.h / 2}px) scale(${at.w / w}, ${at.h / h})`
     : `translate(${at.x}px, ${at.y}px) scale(${at.w / w}, ${at.h / h})`);
+  /* Upright films (owner 12-20: orbit <-> floor rendered for a phone held upright, made on the laptop): optional per
+     flight in flights.json, "inTall" / "outTall" (and "outFastTall"), sized flights.tall { width, height }, used only on
+     a phone held upright whose plan card shows the plan turned upright. Their contract: the first frame of an in-film
+     (last of an out-film) is the rest/orbit view framed for the tall screen (laid as a cover of the screen), and the
+     last frame (first of an out-film) is the floor's plan picture turned a quarter the way the card turns it, filling
+     the frame (laid on the card's plan, no turn needed). */
+  const useTall = () => !!(flights && flights.tall && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })()
+    && !!planView && Math.abs(Math.sin(planView.rot || 0)) > 0.5;
+  const inFilm = (item) => (item && useTall() && item.inTall) || (item && item.in);
+  const outFilm = (item) => (item && useTall() && item.outTall) || (item && item.out);
+  const isTall = (src) => !!(src && flights && flights.tall && /-tall\.mp4$/.test(src));
+  const tallOrbitPlace = () => coverPlace(flights.tall.width, flights.tall.height);
+  const tallPlanPlace = () => {
+    const p = planPlace();
+    if (!(Math.abs(Math.sin(p.rot || 0)) > 0.5)) return { x: p.x, y: p.y, w: p.w, h: p.h };
+    return { x: p.x + p.w / 2 - p.h / 2, y: p.y + p.h / 2 - p.w / 2, w: p.h, h: p.w };
+  };
   const placeFlight = (at) => {
-    const w = flights.width || 1600;
-    const h = flights.height || 900;
+    const tall = isTall(flightVideo.dataset.src);
+    const w = tall ? flights.tall.width : flights.width || 1600;
+    const h = tall ? flights.tall.height : flights.height || 900;
     Object.assign(flightVideo.style, { left: '0px', top: '0px', width: `${w}px`, height: `${h}px`, transformOrigin: '0 0', transform: filmTransform(at, w, h) });
   };
   /* Plays a flight: its picture slides from where the orbit sits on the screen to where the plan does (or back), as the
@@ -885,8 +903,9 @@
        phone the screen's size changes as the browser's bars come and go, and a place taken once at the start left the
        film cropped. A place may be given as a function for that. */
     const placeOf = (given, own) => (typeof given === 'function' ? given() : given || own());
-    const from = () => placeOf(fromAt, toPlan ? orbitPlace : planPlace);
-    const to = () => placeOf(toAt, toPlan ? planPlace : orbitPlace);
+    const tall = isTall(src);
+    const from = () => (tall ? (toPlan ? tallOrbitPlace() : tallPlanPlace()) : placeOf(fromAt, toPlan ? orbitPlace : planPlace));
+    const to = () => (tall ? (toPlan ? tallPlanPlace() : tallOrbitPlace()) : placeOf(toAt, toPlan ? planPlace : orbitPlace));
     placeFlight(from());
     flightBox.style.opacity = '0';
     flightBox.hidden = false;
@@ -1039,7 +1058,7 @@
     drag = null;
     pending = 0;
     const near = nearestFlight(level);
-    await Promise.all([planImage(f), near && loadFlight(near.item.in)]);
+    await Promise.all([planImage(f), near && loadFlight(inFilm(near.item))]);
     if (near) {
       if (!REST || (orbitLive && !restOnFlight)) await glideTo(near.by);
       /* The lit floor off at once as the flight starts (no live glow drawn under the film). */
@@ -1051,7 +1070,7 @@
          once and hides that under a 260 ms dissolve from a still of the orbit, releaseStill): so here too the orbit frame
          stays up under the film while the film fades in over it for 260 ms, instead of cutting to the film (2026-12-09,
          the jump going into a floor). */
-      const ok = await playFlight(near.item.in, {
+      const ok = await playFlight(inFilm(near.item), {
         moveFrames: near.item.inFrames,
         toPlan: true,
         dissolve: IN_DISSOLVE_MS,
@@ -1086,7 +1105,7 @@
   const readyWayOut = (item) => {
     if (!item || !item.out) return;
     holdAt(item.endTime);
-    loadFlight(item.out);
+    loadFlight(outFilm(item));
   };
   /* Back in the orbit: the lit floor and the tip as they are, the turn picking up as the live orbit does (startOrbit). */
   const backInOrbit = (pace) => {
@@ -1119,8 +1138,9 @@
       /* Hurried (the Orbit button, 1 / ORBIT_HURRY of the time): its own 60 fps copy, made of the frames a 60 Hz screen
          would show at that pace (tools\make-hurried.py), played at normal speed (2026-12-10, owner: the way out "drops
          frames": the 60 fps film played 1.67 times as fast showed about 3 of every 5 frames, unevenly). */
-      const hurried = rate > 1.01 && item.outFast && item.outFastFrames;
-      const ok = await playFlight(hurried ? item.outFast : item.out, {
+      const tallOut = useTall() && item.outTall;
+      const hurried = rate > 1.01 && (tallOut ? item.outFastTall : item.outFast) && item.outFastFrames;
+      const ok = await playFlight(hurried ? (tallOut ? item.outFastTall : item.outFast) : outFilm(item), {
         moveFrames: Math.max(1, hurried ? ((item.outFrames - 60) * (item.outFastFrames - 1)) / (item.outFrames - 1) : item.outFrames - 60),
         toPlan: false,
         to: outLanding(),
@@ -2254,14 +2274,14 @@
       const item = entered && entered.level === level ? entered.k : list.find((x) => x.start === 0) || list[0];
       if (!item || !item.out) return;
       if (!(k > 0.001)) { if (!flightBox.hidden && !flightRunning()) { flightBox.hidden = true; flightBox.style.opacity = ''; } return; }
-      loadFlight(item.out).then((ok) => {
+      loadFlight(outFilm(item)).then((ok) => {
         if (!ok || mode !== 'floor' || busy) return;
         const fps = flights.fps || 60;
         const time = k * PEEK_OUT;
         flightVideo.pause();
         if (Math.abs(flightVideo.currentTime - time) > 0.004) flightVideo.currentTime = time;
         const t = smoother(clamp((time * fps) / Math.max(1, item.outFrames - 60), 0, 1));
-        placeFlight(mix(planPlace(), outLanding(), t));
+        placeFlight(isTall(flightVideo.dataset.src) ? mix(tallPlanPlace(), tallOrbitPlace(), t) : mix(planPlace(), outLanding(), t));
         flightBox.style.opacity = '1';
         flightBox.hidden = false;
       });

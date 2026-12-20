@@ -873,10 +873,18 @@
   const outFilm = (item) => (item && useTall() && item.outTall) || (item && item.out);
   const isTall = (src) => !!(src && flights && flights.tall && /-tall\.mp4$/.test(src));
   const tallOrbitPlace = () => coverPlace(flights.tall.width, flights.tall.height);
+  /* tallPlanRect [x, y, w, h] (fractions of the frame, optional per flight): where the turned plan picture sits in the
+     film's plan end, if a film is framed otherwise; without it the picture fills the frame (the 12-20 films do, checked
+     against plans/floor-<L>.jpg). */
+  let tallRect = null;
+  const TALL_DISSOLVE_MS = 480;
   const tallPlanPlace = () => {
     const p = planPlace();
-    if (!(Math.abs(Math.sin(p.rot || 0)) > 0.5)) return { x: p.x, y: p.y, w: p.w, h: p.h };
-    return { x: p.x + p.w / 2 - p.h / 2, y: p.y + p.h / 2 - p.w / 2, w: p.h, h: p.w };
+    const a = !(Math.abs(Math.sin(p.rot || 0)) > 0.5) ? { x: p.x, y: p.y, w: p.w, h: p.h } : { x: p.x + p.w / 2 - p.h / 2, y: p.y + p.h / 2 - p.w / 2, w: p.h, h: p.w };
+    const r = tallRect || [0, 0, 1, 1];
+    const w = a.w / r[2];
+    const h = a.h / r[3];
+    return { x: a.x - r[0] * w, y: a.y - r[1] * h, w, h };
   };
   const placeFlight = (at) => {
     const tall = isTall(flightVideo.dataset.src);
@@ -1073,15 +1081,18 @@
          once and hides that under a 260 ms dissolve from a still of the orbit, releaseStill): so here too the orbit frame
          stays up under the film while the film fades in over it for 260 ms, instead of cutting to the film (2026-12-09,
          the jump going into a floor). */
+      tallRect = near.item.tallPlanRect || null;
+      const goingTall = isTall(inFilm(near.item));
       const ok = await playFlight(inFilm(near.item), {
         moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
-        dissolve: IN_DISSOLVE_MS,
+        /* an upright film starts square on to the front (owner 12-20), not on the rest view's angle: a longer dissolve */
+        dissolve: goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS,
         onFirst: () => {
           setMode('moving');
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
-          setTimeout(() => { frameBox.style.visibility = ''; }, IN_DISSOLVE_MS + 40);
+          setTimeout(() => { frameBox.style.visibility = ''; }, (goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS) + 40);
         },
       });
       if (ok) {
@@ -1142,6 +1153,7 @@
          would show at that pace (tools\make-hurried.py), played at normal speed (2026-12-10, owner: the way out "drops
          frames": the 60 fps film played 1.67 times as fast showed about 3 of every 5 frames, unevenly). */
       const tallOut = useTall() && item.outTall;
+      tallRect = item.tallPlanRect || null;
       const hurried = rate > 1.01 && (tallOut ? item.outFastTall : item.outFast) && item.outFastFrames;
       const ok = await playFlight(hurried ? (tallOut ? item.outFastTall : item.outFast) : outFilm(item), {
         /* an upright out-film is its in-film reversed (owner 12-20: "the three out are reverses of the three in"): it moves
@@ -1168,7 +1180,8 @@
         entered = null;
         backInOrbit(clamp((item.endSpeed || 0) / (item.fullSpeed || 1), 0, 1));
         await frame();
-        if (splat) fadeOffFlight(); else hideFlight();
+        /* an upright film ends square on to the front, the orbit is on the rest view's angle: faded off, longer */
+        if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
         setPlanFill(null, 0);
         busy = false;
         syncOrbitButton();
@@ -1238,9 +1251,9 @@
   /* GAUSSIAN SPLAT ORBIT: a film's last frame and the splat's frame on the same angle line up exactly but their light
      differs slightly (the splat's lighting is a reconstruction, docs/SPLAT-ORBIT.md), so where a film hands over to the
      splat it fades off over the same quarter second as the rest still does, instead of cutting. */
-  const fadeOffFlight = () => new Promise((done) => {
+  const fadeOffFlight = (ms = 260) => new Promise((done) => {
     const token = flightToken;
-    const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+    const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
     const end = () => { fade.cancel(); if (token === flightToken) hideFlight(); done(); };
     fade.onfinish = end;
     fade.oncancel = () => done();

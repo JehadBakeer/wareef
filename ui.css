@@ -34,7 +34,7 @@ html.wx-mist .plan-shapes polygon.hot { fill: transparent !important; }
 .tour-doors-bottom .tour-door.is-behind:hover::before { color: #24343c; }
 /* the room's name button lights with the room pointed at (2026-12-17, owner) */
 .stage { background: #1d1915; }
-html.wx-plan-on .stage { background: #d2d5d5; }
+html.wx-plan-on .stage, html.wx-plan-on body { background: #d2d5d5; }
 .tour-still { background: transparent; }
 body { background: #1d1915; }
 
@@ -644,7 +644,7 @@ html.small .wx-label.is-go.is-picked { border-color: #fff; }
    viceverca"). Going in: the rest view's buttons and top row fade as the film starts (wx-going), the plan screen fades in
    under the film's second half (wx-plan-early) so the film lands in a card already there. Going out: the plan screen
    fades as the film starts (wx-leaving) and the film opens out of the card (app.js openFlightClip). */
-.stage { transition: background-color 0.45s ease; }
+.stage { transition: background-color 0.3s ease; }
 .wx.wx-going .wx-top, .wx.wx-going .wx-rest { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
 .wx.wx-plan-early .wx-plan { opacity: 1; visibility: visible; pointer-events: none; transition: opacity 0.45s ease; }
 .wx.wx-plan-early .wx-rise-title { opacity: 0; visibility: hidden; }

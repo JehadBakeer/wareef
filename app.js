@@ -934,7 +934,29 @@
     if (!flightBox.hidden) fadeOffFlight(ms);
   };
   addEventListener('resize', () => { if (tallRestOn && !tallScreen()) setTallRest(false); else placeTallRest(); });
+  /* THE FLIGHT'S SLIDE (2026-12-22, owner's iPhone recording: "This jitters abit"): the film's place on the screen was
+     written from each frame's callback, and an iPhone skips some of those, so while the film itself showed a new picture
+     every frame its place stood still for one frame and then moved two at once. The whole slide is now handed to the
+     browser as one animation, which moves it on every screen frame by itself, kept on the film's own clock. */
+  let slide = null;
+  const endSlide = () => { if (slide) { slide.cancel(); slide = null; } };
+  const slideFlight = (a, b, frames, fps, rate) => {
+    const tall = isTall(flightVideo.dataset.src);
+    const w = tall ? flights.tall.width : flights.width || 1600;
+    const h = tall ? flights.tall.height : flights.height || 900;
+    const n = Math.max(2, Math.ceil(frames / 2));
+    const keys = [];
+    for (let i = 0; i <= n; i += 1) {
+      const at = mix(a, b, smoother(i / n));
+      keys.push({ transform: `translate(${at.x + at.w / 2}px, ${at.y + at.h / 2}px) rotate(${at.rot || 0}rad) translate(${-at.w / 2}px, ${-at.h / 2}px) scale(${at.w / w}, ${at.h / h})` });
+    }
+    const next = flightVideo.animate(keys, { duration: (frames / fps) * 1000, easing: 'linear', fill: 'both' });
+    next.playbackRate = rate;
+    if (slide) { next.startTime = slide.startTime; slide.cancel(); }
+    slide = next;
+  };
   const placeFlight = (at) => {
+    endSlide();
     const tall = isTall(flightVideo.dataset.src);
     const w = tall ? flights.tall.width : flights.width || 1600;
     const h = tall ? flights.tall.height : flights.height || 900;
@@ -969,10 +991,20 @@
     flightBox.style.opacity = '0';
     flightBox.hidden = false;
     let first = true;
+    let slideKey = '';
     const onVideoFrame = (now, meta) => {
       if (token !== flightToken) return;
-      const t = smoother(clamp((meta.mediaTime * fps) / moveFrames, 0, 1));
-      placeFlight(mix(from(), to(), t));
+      const way = clamp((meta.mediaTime * fps) / moveFrames, 0, 1);
+      const t = smoother(way);
+      /* made again only if the screen changes size on the way */
+      const a = from();
+      const b = to();
+      const key = [a, b].map((q) => [q.x, q.y, q.w, q.h, (q.rot || 0) * 100].map(Math.round).join()).join();
+      if (key !== slideKey) { slideKey = key; slideFlight(a, b, moveFrames, fps, rate); }
+      /* On the film's clock: set exactly while the slide has hardly begun, then left alone unless the film stalls. */
+      const shownAt = Math.abs((meta.expectedDisplayTime || 0) - now) < 100 ? meta.expectedDisplayTime : now;
+      const startTime = shownAt - (meta.mediaTime * 1000) / rate;
+      if (slide && (slide.startTime == null || Math.abs(slide.startTime - startTime) > (way < 0.15 ? 4 : 40))) slide.startTime = startTime;
       /* how far the flight has come, for the interface to bring its plan screen in (or take it away) with the film
          (owner 12-20: "i dont like how the ui behaves in the orbit goes to floor and viceverca") */
       window.SiteFlight = { toPlan: !!toPlan, t };
@@ -987,12 +1019,12 @@
       flightVideo.requestVideoFrameCallback(onVideoFrame);
     };
     flightVideo.requestVideoFrameCallback(onVideoFrame);
-    flightVideo.onended = () => { flightVideo.onended = null; window.SiteFlight = null; done(token === flightToken); };
+    flightVideo.onended = () => { flightVideo.onended = null; window.SiteFlight = null; if (token === flightToken) placeFlight(to()); done(token === flightToken); };
     flightVideo.play().catch(() => { window.SiteFlight = null; done(false); });
   });
   const PEEK_OUT = 0.6;
   const flightRunning = () => !flightVideo.paused;
-  const hideFlight = () => { holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; flightVideo.pause(); flightVideo.onended = null; };
+  const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; flightVideo.pause(); flightVideo.onended = null; };
 
   /* The floor switches play from video elements of their own, one per film, loaded once and kept on their first frame
      (2026-12-07, owner: "it still freezes then shows the destination"): they used to borrow the flights' video, so every
@@ -1106,6 +1138,12 @@
     const s = at.w / (flights.width || 1600);
     return { ...at, x: at.x + OUT_LAND_SHIFT[0] * s, y: at.y + OUT_LAND_SHIFT[1] * s };
   };
+  const fadeView = async (from, to, ms) => {
+    const fade = view.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
+    await fade.finished.catch(() => {});
+    view.style.opacity = String(to);
+    fade.cancel();
+  };
   async function enterFloor(level) {
     if (busy || mode !== 'building') return;
     const f = plans.floors.find((item) => item.level === level);
@@ -1149,8 +1187,14 @@
       });
       if (ok) {
         entered = { level, k: near.item };
+        /* The film's last frame melts into the plan picture (they differ in light and colour: a straight cut blinked,
+           2026-12-22), as a floor switch's does. */
+        view.style.opacity = '0';
         openPlan(f);
         await frame();
+        await frame();
+        await fadeView(0, 1, 260);
+        view.style.opacity = '';
         hideFlight();
         busy = false;
         syncOrbitButton();
@@ -1222,7 +1266,9 @@
              first frame is up, so no empty card shows between them. */
           openFlightClip(Math.max(500, Math.min(900, ((hurried ? item.outFastFrames : item.outFrames) / (flights.fps || 60)) * 450)));
           window.dispatchEvent(new CustomEvent('site-floor-leave'));
-          requestAnimationFrame(() => requestAnimationFrame(() => { if (mode === 'moving') clearPlan(); }));
+          /* the plan melts into the film under it instead of cutting to it (2026-12-22) */
+          if (liveOk) live.hidePlan();
+          fadeView(1, 0, 240).then(() => { if (mode !== 'floor') clearPlan(); view.style.opacity = ''; });
           window.Sound && Sound.play('out', { seconds: hurried ? 0.9 : 1.4 });
         },
       });
@@ -1233,7 +1279,15 @@
         backInOrbit(clamp((item.endSpeed || 0) / (item.fullSpeed || 1), 0, 1));
         await frame();
         /* an upright film ends square on to the front, the orbit is on the rest view's angle: faded off, longer */
-        if (tallOut && tallScreen()) { setTallRest(true); hideFlight(); } else if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
+        if (tallOut && tallScreen()) {
+          /* The still goes up under the film's last frame and the film leaves only once the still is decoded and drawn: cut
+             straight to it, an iPhone showed two empty (black) frames as the house landed (2026-12-22, owner's recording). */
+          setTallRest(true);
+          await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 600))]);
+          await frame();
+          await frame();
+          await fadeOffFlight(200);
+        } else if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
         setPlanFill(null, 0);
         busy = false;
         syncOrbitButton();

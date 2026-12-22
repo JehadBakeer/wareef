@@ -434,6 +434,12 @@
 
   /* ---------- Screens ---------- */
   let screen = 'loading';
+  /* The plan screens' light ground, the phone browser's own bars with it (they take the page's colour). */
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const planGround = (on) => {
+    html.classList.toggle('wx-plan-on', on);
+    if (themeColor) themeColor.content = on ? '#d2d5d5' : '#1d1915';
+  };
   const setScreen = (name) => {
     if (screen === name) return;
     if (screen === 'plan' && hintsSeen.planAuto) planAutoNow = false;
@@ -442,7 +448,7 @@
     root.classList.remove('wx-going', 'wx-leaving');
     if (name !== 'rest' && name !== 'rise') root.classList.remove('wx-plan-early');
     try { paintPlanBar(); } catch (error) { /* set up below */ }
-    html.classList.toggle('wx-plan-on', name === 'plan' || name === 'rise-plan');
+    planGround(name === 'plan' || name === 'rise-plan');
     if (name !== 'room') { closeMenu(); }
     if (W()) W().waysOff = name !== 'room';
     if (name !== 'room' && name !== 'orbit') clearCaption();
@@ -1658,8 +1664,8 @@
   /* Out to the house (owner 12-20): the plan screen fades away as the film starts and the film opens out of the card. */
   window.addEventListener('site-floor-leave', () => {
     if (screen !== 'plan') return;
+    /* the light ground stays round the film until it fills the screen (setScreen takes it away at the house) */
     root.classList.add('wx-leaving');
-    html.classList.remove('wx-plan-on');
     closePop();
   });
   /* The minimap's own "outside the house" (owner 12-19: in its empty area, not a separate button): from a room, out to
@@ -2273,8 +2279,11 @@
        of everything appearing at once after it. */
     const fl = window.SiteFlight;
     if (screen === 'rest' && (mode === 'moving' || (h.busy && fl && fl.toPlan))) root.classList.add('wx-going');
+    /* The plan screen's light ground is put behind the film as it starts, while the film still covers the whole screen, so
+       the sides are never dark round a shrinking film (2026-12-22, owner: "the sides are brown/black then the ui is white"). */
+    if ((screen === 'rest' || screen === 'rise') && fl && fl.toPlan && !html.classList.contains('wx-plan-on')) planGround(true);
     const early = (screen === 'rest' || screen === 'rise') && !!fl && fl.toPlan && fl.t > 0.6;
-    if (early && !root.classList.contains('wx-plan-early')) { root.classList.add('wx-plan-early'); html.classList.add('wx-plan-on'); }
+    if (early && !root.classList.contains('wx-plan-early')) { root.classList.add('wx-plan-early'); planGround(true); }
     /* From the rest view into a floor (a floor clicked on the house, or a floor button): its plan, free. */
     if (screen === 'rest' && mode === 'floor' && !rising) {
       const lv = h.planLevel != null ? h.planLevel : 0;

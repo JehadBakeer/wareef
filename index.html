@@ -14,9 +14,9 @@
 <!-- The live site's own styles, verbatim (live.css), then the walkthrough player's (style.css) and this site's few additions (app.css). -->
 <link rel="stylesheet" href="live.css?v=20261219pe">
 <link rel="stylesheet" href="style.css?v=20261219pe">
-<link rel="stylesheet" href="app.css?v=20261220sb">
+<link rel="stylesheet" href="app.css?v=20261222f">
 <!-- The new interface (2026-12-17, owner's UI boards PDF): every control the visitor sees. -->
-<link rel="stylesheet" href="ui.css?v=20261222c">
+<link rel="stylesheet" href="ui.css?v=20261222f">
 </head>
 <body>
 
@@ -28,9 +28,8 @@
      3D needs (the time of day, Add your model, the free walk's bars) are left out. -->
 <main class="app" id="app" data-mode="building">
   <section class="stage" id="stage">
-    <!-- The orbit: one full turn as a film (orbit.mp4); a drag anywhere on it scrubs it to an angle; the canvas over it
-         takes the pointer and shows the plans. -->
-    <div id="orbit-frame" class="orbit-frame"><video id="orbit-video" class="orbit-video" muted playsinline loop preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video><video id="orbit-drag-video" class="orbit-video is-off" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video></div>
+    <!-- The house at rest: a still picture (no orbit, owner 12-22); the canvas over it takes the pointer and shows the plans. -->
+    <div id="orbit-frame" class="orbit-frame"><img id="house-still" class="house-still" alt="" aria-hidden="true"></div>
     <!-- The flights between the orbit and a floor's plan (flights\), as the live site's camera flies them. -->
     <div id="flight-frame" class="flight-frame" hidden><video id="flight-video" class="flight-video" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video></div>
     <canvas id="view" class="still" tabindex="0" role="img" aria-label="3D model of Wareef A28, a contemporary courtyard villa with a roof annex"></canvas>
@@ -87,9 +86,6 @@
   </div>
   <div class="floor-index" id="floor-index" role="group" aria-label="Choose a floor" hidden></div>
   <button class="solid start-walk" id="start-walk" type="button" hidden>Start walkthrough</button>
-  <!-- The orbit's scrub bar (2026-12-05, owner: "add a scrub"): the handle stands at the film's angle and turns with it;
-       dragging it puts the film on that angle. Shown only at the orbit. -->
-  <div class="orbit-scrub" id="orbit-scrub" dir="ltr" hidden><input id="orbit-scrub-range" dir="ltr" type="range" min="0" max="3239" step="1" value="0" aria-label="Turn the house"></div>
   <button class="to-orbit" id="to-orbit" type="button" aria-label="Back to the view of the whole house"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11.5 12 8.5l4 3V16H8z"/><path d="M20.5 12a8.5 4.5 0 0 1-15.9 2.2"/><path d="M3.5 12a8.5 4.5 0 0 1 15.9-2.2"/><path d="m19.6 6.9-.2 2.9-2.8-.6"/><path d="m4.4 17.1.2-2.9 2.8.6"/></svg>Whole house view</button>
   <div class="room-card" id="room-card" role="dialog" aria-labelledby="room-card-name" title="Click to close" hidden>
     <button class="room-card-close" id="room-card-close" type="button" aria-label="Close" title="Close">&times;</button>
@@ -161,13 +157,13 @@
 <script src="site-data.js?v=20261219pe"></script>
 <script src="walkthrough.js?v=20261219pe"></script>
 <script src="guide.js?v=20261219pe"></script>
-<script src="app.js?v=20261222d"></script>
+<script src="app.js?v=20261222f"></script>
 <script>window.SiteStartGate = true; /* the sound starts only after the visitor's first tap (ui.js) */</script>
 <!-- The floor plan minimap in rooms (back 2026-12-17, owner: "bring back the mini map"), in the new colours (ui.css). -->
 <script src="minimap.js?v=20261219pe"></script>
 <script src="sound.js?v=20261219pe"></script>
 <!-- The new interface (2026-12-17): the guided player from the owner's UI boards; it drives the films, the stops and the voice guide. -->
-<script src="ui.js?v=20261222d"></script>
+<script src="ui.js?v=20261222f"></script>
 <!-- The live site's 3D (Three.js r147 + live3d.js) for the plan's room fog (pre-rendered films, fog/) and the stops' doorways
      (2026-12-17, owner: "keep the floor plan fog over rooms when i hover"). Loaded after the page is up, never in its way
      (owner 12-17: the first screen must come up as fast as before); app.js picks it up through window.Live3DReady. -->

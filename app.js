@@ -210,6 +210,16 @@
      The old orbit films are gone (owner 12-22: "remove the orbit for good", "even the gaussian, I can't look around the
      house": only the films were meant). ---------- */
   const houseStill = $('house-still');
+  /* A picture put in an img, tried twice: true once the whole of it is in and decoded. */
+  const pictureIn = async (img, src) => {
+    for (let n = 0; n < 2; n += 1) {
+      const ok = await new Promise((done) => { img.onload = () => done(true); img.onerror = () => done(false); img.src = src; });
+      if (ok) { await img.decode().catch(() => {}); return true; }
+      img.removeAttribute('src');
+      await wait(800);
+    }
+    return false;
+  };
   const frameBox = $('orbit-frame');
   const placeHouse = () => {
     if (!orbit) return;
@@ -446,6 +456,7 @@
         drag.moved = true;
         if (splat) {
           /* from the upright still: the house put on the still's own angle first, so the turn starts from the view on screen */
+          tallRestWanted = false;
           if (tallRestOn) { holdAt(tallRestTime()); setTallRest(false, 260); }
           app.classList.add('dragging');
           setHover(null);
@@ -644,6 +655,32 @@
   const tallScreen = () => !!(flights && flights.tall && flights.tall.rest && flights.tall.restCamera && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })();
   let tallRestImg = null;
   let tallRestOn = false;
+  /* The upright still goes up only once all of it is here and decoded (2026-12-22, owner, slow connection: the top of it
+     stood over the other picture of the house, with the floors' lights in the wrong place). Until then the house picture
+     under it stays, with its own lights; asked for meanwhile (tallRestWanted), it fades in as soon as it is ready. */
+  let tallRestReady = null;
+  let tallRestHere = false;
+  let tallRestWanted = false;
+  const loadTallRest = () => {
+    if (tallRestReady) return tallRestReady;
+    tallRestImg = Object.assign(document.createElement('img'), { className: 'tall-rest', alt: '', decoding: 'async' });
+    tallRestImg.setAttribute('aria-hidden', 'true');
+    Object.assign(tallRestImg.style, { position: 'absolute', pointerEvents: 'none', opacity: '0' });
+    flightBox.before(tallRestImg);
+    tallRestReady = pictureIn(tallRestImg, flights.tall.rest).then((ok) => {
+      tallRestHere = ok;
+      if (ok) showWantedTallRest(); else { tallRestReady = null; tallRestImg.remove(); tallRestImg = null; }
+      return ok;
+    });
+    return tallRestReady;
+  };
+  const showWantedTallRest = () => {
+    if (!tallRestWanted || tallRestOn || !tallScreen()) return;
+    if (busy || mode !== 'building' || !openingOver) { setTimeout(showWantedTallRest, 300); return; }
+    turn.on = false;
+    holdAt(tallRestTime());
+    setTallRest(true, 400);
+  };
   const tallRestPlace = () => tallCover(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
   const tallRestCam = () => (tallRestOn ? { ...flights.tall.restCamera, aspect: (flights.tall.restWidth || 900) / (flights.tall.restHeight || 1600), full: [flights.tall.restWidth || 900, flights.tall.restHeight || 1600] } : null);
   /* the house's angle that matches the upright still (restCamera.orbitTime): the 3D house waits there under it */
@@ -668,12 +705,8 @@
   };
   const setTallRest = (on, ms = 0) => {
     on = !!on && tallScreen();
-    if (on && !tallRestImg) {
-      tallRestImg = Object.assign(document.createElement('img'), { className: 'tall-rest', alt: '', decoding: 'async', src: flights.tall.rest });
-      tallRestImg.setAttribute('aria-hidden', 'true');
-      Object.assign(tallRestImg.style, { position: 'absolute', pointerEvents: 'none', opacity: '0' });
-      flightBox.before(tallRestImg);
-    }
+    tallRestWanted = on;
+    if (on && !tallRestHere) { loadTallRest(); return; }
     if (on === tallRestOn && (!tallRestImg || tallRestImg.style.opacity === (on ? '1' : '0'))) return;
     tallRestOn = on;
     if (!tallRestImg) return;
@@ -689,7 +722,7 @@
     if (!tallScreen()) return;
     setTallRest(true);
     turn.on = false;
-    holdAt(tallRestTime());
+    holdAt(tallRestOn || splat ? tallRestTime() : restTime());
     if (!flightBox.hidden) fadeOffFlight(ms);
   };
   let wasTall = null;
@@ -990,7 +1023,7 @@
     const ms = glideMs(by);
     const melt = Math.round(ms * 0.4);
     const turned = glideTo(by);
-    if (tallRestImg) await Promise.race([tallRestImg.decode().catch(() => {}), wait(ms * 0.6)]);
+    if (tallRestHere) await Promise.race([tallRestImg.decode().catch(() => {}), wait(ms * 0.6)]);
     await wait(Math.max(0, gliding ? gliding.start + ms * 0.6 - performance.now() : 0));
     setTallRest(true, melt);
     await Promise.all([turned, wait(melt)]);
@@ -1162,7 +1195,7 @@
           /* The still goes up under the film's last frame and the film leaves only once the still is decoded and drawn: cut
              straight to it, an iPhone showed two empty (black) frames as the house landed (2026-12-22, owner's recording). */
           setTallRest(true);
-          await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 600))]);
+          if (tallRestHere) await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 600))]);
           await frame();
           await frame();
           if (!item.big) nearTallRest(false, 520);
@@ -1231,6 +1264,7 @@
     placeFlight(film);
     if (!(back > 0) || !tallScreen()) return;
     if (!tallRestOn) setTallRest(true);
+    if (!tallRestOn) return;
     const still = framed(film, REST_ROUND_OPENING);
     tallRestImg.style.transformOrigin = '0 0';
     tallRestImg.style.transform = back >= 1 ? '' : `translate(${still.x - rest.x}px, ${still.y - rest.y}px) scale(${still.w / rest.w})`;
@@ -2560,7 +2594,8 @@
         if (url) filmUrls.set(openingFile, url);
         await loadFlight(openingFile);
       }
-      houseStill.src = window.SiteTouch && SiteTouch.small ? 'ui/house-phone.jpg' : 'ui/house.jpg';
+      /* The house's own pictures are part of the first view: Start waits for the whole of them. */
+      const stills = Promise.all([pictureIn(houseStill, window.SiteTouch && SiteTouch.small ? 'ui/house-phone.jpg' : 'ui/house.jpg'), tallScreen() ? loadTallRest() : null]);
       const model = (window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
         live = got;
         if (!live) return;
@@ -2569,7 +2604,7 @@
         return live.load(tellModel).then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
       }).catch(() => { liveOk = false; });
       /* The floors' outlines ready on their own, for the floor lights at the rest view (not tied to the orbit film). */
-      window.SiteLiveReady = model.then(async () => { if (liveOk) await live.prepare(); }).catch(() => { liveOk = false; });
+      window.SiteLiveReady = model.then(async () => { if (liveOk) await live.prepare(); }).catch(() => { liveOk = false; }).then(() => stills);
       /* The floor tip laid out once with each floor's words, unseen: its first layout (the fonts' letters) took a second on
          this laptop, stopping the film the first time a floor was pointed at. */
       tip.style.visibility = 'hidden';

@@ -9,8 +9,11 @@
 .tour-still-back, .tour-still-title, .plan-fill, .tip, .leader, .room-card, .prompt, .flight-skip, .orbit-scrub,
 .guide-facts, .site-play, .sound-gate, .photoreal-switch, .sound-toggle, .drag-hint, .res-menu, .landing, #cursor { display: none !important; }
 .plan-shapes { pointer-events: none !important; }
-.plan-shapes polygon { fill: transparent !important; stroke: none !important; filter: none !important; transition: fill 0.4s ease, stroke 0.4s ease; }
-.plan-shapes polygon.hot { fill: rgba(94, 143, 166, 0.38) !important; stroke: #4a7a91 !important; stroke-width: 2px !important; }
+.plan-shapes polygon { fill: rgba(94, 143, 166, 0) !important; stroke: rgba(94, 143, 166, 0) !important; filter: none !important; transition: fill 0.25s ease, stroke 0.25s ease; }
+/* The pointed-at or pressed room (2026-12-20, owner: "remove the fog and add a highlight that fits the theme and color"):
+   a soft steel-blue wash over the room, so its floor and furniture still read, with a crisp steel-blue line round it
+   and a faint halo of the same colour. Phones too: a pressed room stays lit (ui.js litRoom). */
+.plan-shapes polygon.hot, .plan-shapes polygon.picked { fill: rgba(94, 143, 166, 0.28) !important; stroke: #5e8fa6 !important; stroke-width: 2.5px !important; stroke-linejoin: round; filter: drop-shadow(0 0 5px rgba(94, 143, 166, 0.45)) !important; }
 /* the old plan's gold mist fills the pointed-at room (2026-12-17, owner); the shape keeps only its line */
 html.wx-mist .plan-shapes polygon.hot { fill: transparent !important; }
 /* The doorways in a room, in the new interface's colours (2026-12-17, owner: "whatever you add back fits the new style"):

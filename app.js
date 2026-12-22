@@ -1604,10 +1604,14 @@
     });
     guideLit.forEach((name) => { if (!(name in want)) want[name] = 0.8; }); /* the guard room has no shape on the plan, only its mist */
     if (liveOk && planFloor && mistFits()) { showMist(); live.setRooms(planFloor.level, want); mistWanted = true; }
+    else document.documentElement.classList.remove('wx-mist');
   };
   /* The new interface (2026-12-17, owner: "keep the floor plan fog over rooms when i hover"): the mist over the card's
-     plan, clipped to the card; the mist is drawn unturned, so a plan turned upright (phones) has only the shape's light. */
-  const mistFits = () => !planView || !planView.box || Math.abs(Math.sin(planPlace().rot || 0)) < 0.01;
+     plan, clipped to the card. 2026-12-20 owner: "remove the fog and add a highlight that fits the theme and colour": the
+     fog is off everywhere (no films fetched or drawn); the room's own shape lights in steel blue instead (ui.css
+     .plan-shapes polygon.hot), on phones too. live3d.js keeps the fog player, unused. */
+  const ROOM_FOG = false;
+  const mistFits = () => ROOM_FOG && (!planView || !planView.box || Math.abs(Math.sin(planPlace().rot || 0)) < 0.01);
   const showMist = () => {
     if (!liveOk || mode !== 'floor' || !planFloor) return;
     document.documentElement.classList.toggle('wx-mist', mistFits());
@@ -2411,6 +2415,12 @@
       const entry = cx == null ? null : roomAtPoint(cx, cy);
       if (entry !== hoverRoom) setHoverRoom(entry);
       return entry && entry.walkable ? entry.room.stop : null;
+    },
+    /* A room lit by name (ui.js: a pressed room's dot on touch screens), or none. */
+    hoverPlanRoom(name) {
+      if (mode !== 'floor' || !planFloor) return;
+      const entry = name ? planRooms.find((item) => item.room.name === name) || null : null;
+      if (entry !== hoverRoom) setHoverRoom(entry);
     },
     get planView() { return planView; },
     /* Plan picture (0..1) to the stage and back, through the plan as it is placed now. */

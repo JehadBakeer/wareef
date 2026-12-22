@@ -1204,21 +1204,50 @@
     const size = sizeOf(item.stop);
     const sizeLine = size ? `${t('metres', fmt(size.small), fmt(size.big))}${ar() ? '، ' : ' · '}${t('about', num(size.area))}` : '';
     pop.innerHTML = `<b>${roomName(item.stop)}</b>${sizeLine ? `<small>${sizeLine}</small>` : ''}<span class="wx-dotpop-go">${ar() ? 'ادخل الغرفة' : 'Go in'}</span>`;
+    if (popAnim) { popAnim.cancel(); popAnim = null; }
     pop.style.visibility = 'hidden';
+    pop.style.pointerEvents = '';
     pop.hidden = false;
     if (!pop.parentNode) $.labels.append(pop);
     const h = H();
     if (h) paintLabels(h.planLevel, stageRect());
     pop.style.visibility = '';
-    pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
+    if (popItem === item) popMotion(item, true);
   };
-  const closePop = () => { popItem = null; pop.hidden = true; labelItems.forEach((i) => i.el.classList.remove('is-picked')); };
+  /* The window grows out of the pressed room's button to its place, and shrinks back into it (owner 12-22: "expand from
+     the button, not come from the sides"). It starts at the button's own spot and size; its words come in on the way. */
+  let popAnim = null;
+  const popMotion = (item, opening) => {
+    if (!pop.animate || item.x == null || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+    const k = (a, b) => Math.min(1, (a || 20) / (b || 1)).toFixed(3);
+    const atButton = `translate(${item.x}px, ${item.y}px) translate(-50%, -50%) scale(${k(item.el.offsetWidth, pop.offsetWidth)}, ${k(item.el.offsetHeight, pop.offsetHeight)})`;
+    const timing = opening ? { duration: 300, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' } : { duration: 190, easing: 'cubic-bezier(0.4, 0, 0.7, 0.2)' };
+    const place = pop.style.transform;
+    const steps = [{ transform: atButton }, { transform: place }];
+    const words = [{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }];
+    if (!opening) { steps.reverse(); words.reverse(); words[1] = { opacity: 0, offset: 0.6 }; }
+    [...pop.children].forEach((el) => el.animate(words, { duration: timing.duration, fill: opening ? 'none' : 'forwards' }));
+    popAnim = pop.animate(steps, { ...timing, fill: opening ? 'none' : 'forwards' });
+    return popAnim;
+  };
+  /* back: shrink into the button (a window put away); without it, gone at once (going into the room, leaving the floor) */
+  const closePop = (back = false) => {
+    const item = popItem;
+    popItem = null;
+    labelItems.forEach((i) => i.el.classList.remove('is-picked'));
+    if (back && !item) return; /* already on its way back */
+    if (popAnim) { popAnim.cancel(); popAnim = null; }
+    const anim = back ? popMotion(item, false) : null;
+    if (!anim) { pop.hidden = true; return; }
+    pop.style.pointerEvents = 'none';
+    anim.onfinish = () => { if (popAnim !== anim) return; pop.hidden = true; anim.cancel(); popAnim = null; };
+  };
   /* A pressed room stays lit on touch screens (owner 12-20: a pressed room should show; its steel-blue highlight, ui.css)
      until another room or a spot off the rooms is pressed, or anything else on the screen. */
   const litRoom = (name) => { const h = H(); if (screen === 'plan' && h && h.hoverPlanRoom) h.hoverPlanRoom(name); };
   document.addEventListener('pointerdown', (e) => {
     const off = !e.target.closest('.wx-dotpop, .wx-label') && e.target !== $.hit;
-    if (popItem && off) closePop();
+    if (popItem && off) closePop(true);
     if (off && e.pointerType !== 'mouse') litRoom(null);
   }, true);
   /* Outside the house sits in the card's empty space (owner 12-19): sideways, at the top of the side column; upright,
@@ -1297,7 +1326,7 @@
       }
       if (!on) item.off = null;
       item.el.style.display = on ? '' : 'none';
-      if (on) item.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+      if (on) { item.x = px; item.y = py; item.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`; }
       if (item === popItem) {
         if (!on) closePop();
         else {
@@ -1508,7 +1537,7 @@
     const stop = H().hoverPlanAt(event.clientX, event.clientY); /* lights the pressed room; on touch it stays lit (litRoom) */
     /* A room pressed anywhere opens its window (owner 12-18: "when I press the room, anywhere in the room, open a window
        similar to the one before the UI revamp"); a second press on it, a double click, or the window's button goes in. */
-    if (!stop) { closePop(); return; }
+    if (!stop) { closePop(true); return; }
     unlockAll();
     const item = labelItems.find((i) => i.stop === stop);
     if (!item || (popItem && popItem.stop === stop)) { closePop(); goToRoom(stop); return; }

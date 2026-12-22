@@ -21,7 +21,10 @@
 
   /* Each part: its recording, the stop it plays at (or the plan), how it gets there from the part before, and its steps.
      A step plays the recording from `from` to `to` (seconds; null = the end); `looks` turn the view at those times into
-     the step; `pics` shows the stop's pictures one after another while the line plays (the step waits for both).
+     the step; `pics` shows the stop's pictures at their words (only for spaces with no stop of their own: the WCs, the
+     service room, the side path from the courtyard).
+     The "other angles" lines at the end of the recordings, and their pictures, are left out (owner 2026-12-22): a part
+     ends where its last `to` is, and the rest of the recording is not played.
      The times are the pauses between the lines in the owner's recordings. */
   const PARTS = [
     /* The rooms light as he names them (owner 12-11): the times are where each name starts in the recording. */
@@ -34,7 +37,6 @@
       { from: 0, to: 5.86, looks: [[0, -179.5, 12, 1.6], [5.2, -115, 1, 1.6]] },
       { from: 6.18, to: 8.28, looks: [[1.72, 115, 1, 2.2]] },
       { from: 8.56, to: 10.31 },
-      { from: 10.67, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'entry', file: '06_entrance.mp3', stop: 'hall', from: 'outside', steps: [
       { from: 0, to: 1.9, looks: [[1.6, -112, -11, 1.3]] },
@@ -45,11 +47,9 @@
     ] },
     { id: 'majlis', file: '07_majlis.mp3', stop: 'majlis', from: 'hall', steps: [
       { from: 0, to: 4.86, looks: [[0, -49.79, -11, 1.2]] },
-      { from: 5.28, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'dining', file: '08_dining_room.mp3', stop: 'dining', from: 'majlis', steps: [
       { from: 0, to: 4.05 },
-      { from: 4.48, to: null, pics: true },
     ] },
     { id: 'courtyard', file: '09_courtyard.mp3', stop: 'courtyard', from: 'dining', steps: [
       { from: 0, to: 4.92, looks: [[2.6, -90, -17.4, 1.3]] },
@@ -58,16 +58,12 @@
     ] },
     { id: 'living', file: '10_family_lounge.mp3', stop: 'living', from: 'courtyard', steps: [
       { from: 0, to: 7.3, looks: [[3.4, 124.9, -4.4, 1.4]] },
-      /* "Other angles, the stairs among them": the stairs picture on "the stairs". */
-      { from: 7.8, to: null, pics: [[0, 0], [1.2, 1], [2.56, 2]], afterLooks: true },
     ] },
     { id: 'garden', file: '11_back_garden.mp3', stop: 'garden', from: 'living', steps: [
       { from: 0, to: 4.59, looks: [[2.8, 147.9, -16.8, 1.3]] },
-      { from: 4.9, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'sidepath', file: '12_side_passage.mp3', stop: 'sidepath', from: 'garden', steps: [
       { from: 0, to: 3.82, looks: [[1.0, 0, -3, 1.6]] },
-      { from: 4.14, to: null, pics: true, afterLooks: true },
     ] },
     /* Side path is a dead end: back through the garden and the living room to the kitchen, with "On to the kitchen". */
     { id: 'kitchen', file: '14_kitchen.mp3', stop: 'kitchen', from: 'sidepath', via: ['garden', 'living', 'kitchen'], walkLine: '13_kitchen_transition.mp3', steps: [
@@ -90,32 +86,26 @@
     { id: 'upperhall', file: '16_upper_hall.mp3', stop: 'upperhall', arrive: [23.94, -3.87], steps: [
       { from: 0, to: 2.96, looks: [[2.9, 132.3, -18, 1.4]] },
       { from: 3.46, to: 5.05 },
-      { from: 5.29, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'bed02', file: '17_bedroom_02.mp3', stop: 'bed02', from: 'upperhall', steps: [
       { from: 0, to: 2.62, looks: [[0.9, -61.6, -15, 1.2]] },
       { from: 2.95, to: 4.04 },
-      { from: 4.48, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'bed03', file: '18_bedroom_03.mp3', stop: 'bed03', from: 'bed02', via: ['upperhall', 'bed03'], steps: [
       { from: 0, to: 2.39, looks: [[1.2, 79.4, -15, 1.1], [2.1, 180, 0, 1.5]] },
       { from: 2.51, to: 3.68 },
-      { from: 4.08, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'bed04', file: '19_bedroom_04.mp3', stop: 'bed04', from: 'bed03', via: ['upperhall', 'bed04'], steps: [
       { from: 0, to: 3.12, looks: [[0.3, 113.2, -18, 1.3]] },
-      { from: 3.36, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'family', file: '20_family_lounge.mp3', stop: 'family', from: 'bed04', steps: [
       { from: 0, to: 2.39, looks: [[0.9, 42.5, -22, 1.2], [2.1, 78, -4, 1.2]] },
       { from: 2.6, to: 3.69 },
-      { from: 4.07, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'primary', file: '21_primary_suite.mp3', stop: 'primary', from: 'family', steps: [
       { from: 0, to: 2.77, looks: [[0.4, -36.5, -10, 1.3], [2.7, -110.8, -16, 1.3]] },
       { from: 3.25, to: 4.29 },
       { from: 4.56, to: 7.32 },
-      { from: 7.69, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'plan2', file: '22_roof_plan.mp3', plan: 2, steps: [
       { from: 0, to: 2.75, facts: [[0.4, { en: '~59 m²|Roof', ar: 'حوالي ٥٩ م²|السطح' }]] },
@@ -127,22 +117,18 @@
     { id: 'roofmajlis', file: '23_roof_majlis.mp3', stop: 'roofmajlis', arrive: [48.01, -6.08], steps: [
       { from: 0, to: 2.12, looks: [[0.6, 77.1, -14, 1.3], [1.9, 19.7, -3, 1.4]] },
       { from: 2.48, to: 4.58 },
-      { from: 4.96, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'serviceterrace', file: '24_service_terrace.mp3', stop: 'serviceterrace', from: 'roofmajlis', steps: [
       { from: 0, to: 1.96 },
-      { from: 2.29, to: null, pics: true },
     ] },
     { id: 'sideterrace', file: '25_side_terrace.mp3', stop: 'sideterrace', from: 'serviceterrace', via: ['roofmajlis', 'sideterrace'], steps: [
       { from: 0, to: 1.26, looks: [[1.0, -172.4, -14, 1.2]] },
       { from: 1.54, to: 2.67 },
-      { from: 2.97, to: null, pics: true, afterLooks: true },
     ] },
     { id: 'roofterrace', file: '26_front_terrace.mp3', stop: 'roofterrace', from: 'sideterrace', via: ['roofmajlis', 'roofterrace'], steps: [
       { from: 0, to: 3.12, looks: [[1.0, -79.1, -12, 1.3], [2.8, -28.3, -10, 1.3]] },
       { from: 3.37, to: 4.71 },
-      { from: 5.01, to: 6.26, pics: true, afterLooks: true },
-      { from: 6.98, to: null, looks: [[0, -40.6, -6.5, 1.6]] },
+      { from: 6.98, to: null, afterLooks: true, looks: [[0, -40.6, -6.5, 1.6]] },
     ] },
   ];
   const partAt = (stop) => PARTS.findIndex((p) => p.stop === stop);
@@ -351,16 +337,6 @@
       if (speaking === a) { a.pause(); speaking = null; duck(false); }
     }
   };
-  const showPictures = async (token) => {
-    const h = H();
-    const n = h.pictureCount;
-    for (let i = 0; i < n; i += 1) {
-      alive(token);
-      h.openStill(i);
-      await sleep(token, (PICTURE_SECONDS * 1000) / speed);
-    }
-    h.closeStill();
-  };
   /* Waits until the recording reaches time t (seconds in the file), or its line has ended. */
   const untilAudio = async (token, file, t, line) => {
     while (!line.done && clockOf(file).currentTime < t) { alive(token); await frame(); }
@@ -398,8 +374,7 @@
       jobs.push((async () => { await untilAudio(token, part.file, step.from + at, line); if (fact) showFact(fact, part.plan != null); else clearFacts(); })());
     });
     if (skipPictures) { /* the visitor turned pictures off in Settings */ }
-    else if (Array.isArray(step.pics)) jobs.push(timedPictures(token, part, step, step.pics, line));
-    else if (step.pics) jobs.push(showPictures(token));
+    else if (step.pics) jobs.push(timedPictures(token, part, step, step.pics, line));
     try { await Promise.all(jobs); } catch (error) { await Promise.allSettled(jobs); throw error; }
   };
   const BREATH_MS = 800;
@@ -418,6 +393,8 @@
         if (i > fromStep) await sleep(token, BREATH_MS);
         await playStep(token, part, step, ctx);
       }
+      /* The same breath before moving on, where the part ends before its recording does. */
+      if (part.steps[part.steps.length - 1].to != null) await sleep(token, BREATH_MS);
     } finally {
       await ctx.looks.catch(() => {});
     }

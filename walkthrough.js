@@ -570,7 +570,7 @@
     photoreal = !photoreal;
     realButton.setAttribute('aria-pressed', String(photoreal));
     const key = room;
-    const picture = await loadPicture(key);
+    const picture = await SiteWait.on(loadPicture(key));
     if (room === key && !busy) { shown = picture; draw(); }
   });
   const placeButtons = () => {
@@ -863,7 +863,7 @@
     /* From memory when its file is already here. */
     video.src = fileUrls.get(file) || file;
     clipsBox.append(video);
-    videos.set(file, video);
+    videos.set(file, SiteWait.film(video));
     return video;
   };
   const videoReady = (video) => new Promise((done) => {
@@ -937,7 +937,7 @@
   const arrive = async (key, end) => {
     room = key;
     const stop = tour.rooms[key];
-    shown = await loadPicture(key);
+    shown = await SiteWait.on(loadPicture(key));
     view.yaw = end ? end.yaw : stop.yaw;
     view.pitch = end ? end.pitch : stop.pitch;
     view.fov = end ? end.fov : stop.fov;
@@ -960,6 +960,8 @@
   const newTrip = () => { const t = { cut: false }; t.whenCut = new Promise((done) => { t.end = () => { t.cut = true; done(CUT); }; }); return t; };
   /* Waits for a step of the trip, or gives it up at once when the trip is cut. */
   const orCut = async (step) => { if (trip.cut || (await Promise.race([step, trip.whenCut])) === CUT) throw CUT; };
+  /* The same for a step that only loads: the loading ring shows if it takes a while. */
+  const loadOrCut = (step) => SiteWait.on(orCut(step));
 
   /* One move of a chain (busy is already set): the view turns the last few degrees to the film's start angle, the film
      plays, the next stop's picture takes over. */
@@ -1062,7 +1064,7 @@
     /* Phones and tablets (2026-12-17, owner: "it waits too long to start the transition, I want it instant"): they only
        fetch the next stops' pictures ahead and ready one on the graphics card when it is needed, which held the start;
        there the film starts at once and the picture is readied while it plays (it goes up under the film's last frame). */
-    await orCut(Promise.all([TOUCH ? null : next.catch(() => {}), videoReady(video)]));
+    await loadOrCut(Promise.all([TOUCH ? null : next.catch(() => {}), videoReady(video)]));
     let started = null;
     const start = () => {
       if (started) return started;
@@ -1076,7 +1078,7 @@
     await turnTo(clip.startYaw, null, after ? () => { start().catch(() => {}); } : null);
     let flatRun = null;
     try {
-      await orCut(start());
+      await loadOrCut(start());
       if (!after) window.Sound && Sound.play('move', { seconds: video.duration || null });
       /* The photoreal moves (2026-12-18, owner's email: "photo real version of some panoramas and transitions") are made
          flat, 2:1: their first frame is the whole panorama they leave and their last the whole one they reach. Owner: "cant
@@ -1110,7 +1112,7 @@
       video.playbackRate = 1;
       if (flatRun) await flatRun.finish();
       /* The next stop's picture goes under the video's last frame, then the video steps aside. */
-      await next;
+      await SiteWait.on(next);
       motion = null;
       await arrive(link.to, link.end);
       await frame();
@@ -1137,7 +1139,7 @@
      the trip is fetched into memory at the start. */
   /* To the trip's last stop at once, with a quick dip, on the view its last film would have landed on. */
   const landAt = async (link) => {
-    await loadPicture(link.to).catch(() => {});
+    await SiteWait.on(loadPicture(link.to)).catch(() => {});
     const layers = [canvas, ...videos.values()];
     layers.forEach((el) => { el.style.transition = 'opacity 0.18s ease'; el.style.opacity = '0'; });
     await new Promise((done) => setTimeout(done, 190));
@@ -1180,7 +1182,7 @@
     });
     try {
     if (path.length > 1) {
-      await orCut(Promise.all([
+      await loadOrCut(Promise.all([
         ...films.map(async (file) => {
           await fileUrlOf(file).catch(() => {});
           await videoReady(videoFor(file));

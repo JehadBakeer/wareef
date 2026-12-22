@@ -5,6 +5,29 @@ window.SiteFrame = (() => {
   let next = null;
   return () => next || (next = new Promise((done) => requestAnimationFrame((t) => { next = null; done(t); })));
 })();
+/* The loading ring (2026-12-22, owner: "when the phone is loading something and the screen is frozen show a loading icon
+   that fits with the ui"): whatever holds the screen for a file says so here. SiteWait() starts a wait and returns the
+   function that ends it; SiteWait.on(promise) waits with a promise; SiteWait.film(video) follows a film that runs dry
+   while it plays. The ring (ui.css .wx-wait) comes in only once a wait has lasted a moment. */
+window.SiteWait = (() => {
+  let waits = 0;
+  const tell = () => document.documentElement.classList.toggle('site-waiting', waits > 0);
+  const begin = () => {
+    let on = true;
+    waits += 1;
+    tell();
+    return () => { if (!on) return; on = false; waits -= 1; tell(); };
+  };
+  begin.on = (promise) => { const end = begin(); Promise.resolve(promise).then(end, end); return promise; };
+  begin.film = (video) => {
+    let end = null;
+    const over = () => { if (end) end(); end = null; };
+    video.addEventListener('waiting', () => { if (!end && !video.paused) end = begin(); });
+    ['playing', 'timeupdate', 'pause', 'ended', 'error', 'emptied'].forEach((type) => video.addEventListener(type, over));
+    return video;
+  };
+  return begin;
+})();
 /* Phones and tablets (2026-12-13, owner: "i want to make a phone version of the site", "make sure it works for ios and
    android with tablets and ipads"). One site for every screen: on a touch screen this file
    - marks the page (html.touch, and html.small on a phone) so the interface can fit itself to a finger,

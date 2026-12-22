@@ -537,6 +537,7 @@
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
   /* A flight is ready once the whole of it can play through without waiting (they are 2 to 3 MB). */
   let flightLoading = null;
+  SiteWait.film(flightVideo);
   const loadFlight = (src) => {
     const b = flightVideo.buffered;
     if (flightVideo.dataset.src === src && flightVideo.readyState >= 2 && (flightVideo.readyState >= 4 || (b.length && b.end(b.length - 1) >= flightVideo.duration - 0.05))) return Promise.resolve(true);
@@ -789,8 +790,9 @@
   const playFlight = (src, opts) => { holdQuiet(true); return playFlightNow(src, opts).finally(() => holdQuiet(false)); };
   const playFlightNow = (src, { moveFrames = 1, toPlan, rate = 1, onFirst, from: fromAt, to: toAt, onNear, fill = true, dissolve = 0, startAt = 0 }) => new Promise(async (done) => {
     const token = (flightToken += 1);
+    const waited = SiteWait(); // until its first picture is up
     const loaded = (await loadFlight(src)) || (token === flightToken && (await loadFlight(src)));
-    if (!loaded || token !== flightToken) { done(false); return; }
+    if (!loaded || token !== flightToken) { waited(); done(false); return; }
     /* startAt: carries on from where the pinch-to-leave peek left the film (peekOut) */
     if (Math.abs(flightVideo.currentTime - startAt) > 0.001) {
       flightVideo.currentTime = startAt;
@@ -848,6 +850,7 @@
       if (fill) setPlanFill(null, toPlan ? clamp((t - 0.6) / 0.4, 0, 1) : clamp(1 - t / 0.4, 0, 1));
       if (first) {
         first = false;
+        waited();
         flightBox.style.opacity = '1';
         /* dissolve: ms over which the film fades in over the picture under it (the live site's releaseStill). */
         if (dissolve) flightBox.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dissolve, easing: 'linear' });
@@ -863,6 +866,7 @@
     const finish = (good) => {
       if (over) return;
       over = true;
+      waited();
       flightByHand = null;
       window.SiteFlight = null;
       if (token === flightToken) { flightVideo.onended = null; if (good) placeFlight(to()); }
@@ -936,6 +940,7 @@
     });
     el.src = src;
     flightBox.append(el);
+    SiteWait.film(el);
     switchVideos.set(src, el);
     return el;
   };
@@ -954,7 +959,7 @@
     /* Waited for with the current plan still up, never given up on after a few seconds (2026-12-09, owner: "the site fades
        out then show the new floor": a film not ready within 5 s fell back to the fade through the veil). Some browsers
        never fire canplaythrough on a film they have whole, so its ready state is watched too. */
-    const ok = await new Promise((done) => {
+    const ok = await SiteWait.on(new Promise((done) => {
       const t0 = performance.now();
       el.ready.then((value) => { if (!value) done(false); });
       const look = () => {
@@ -963,7 +968,7 @@
         else setTimeout(look, 30);
       };
       look();
-    });
+    }));
     if (!ok) return null;
     if (el.currentTime !== 0) {
       el.currentTime = 0;
@@ -1061,7 +1066,7 @@
     const near = nearestFlight(level);
     /* only the film is waited for; the plan's picture has the length of the film to come in */
     const picture = planImage(f);
-    if (near) await loadFlight(inFilm(near.item)); else await picture;
+    await SiteWait.on(near ? loadFlight(inFilm(near.item)) : picture);
     const tallIn = !!near && isTall(inFilm(near.item));
     if (near) {
       /* the 3D house, if turned, goes quickly round to the angle the film starts from */
@@ -1100,7 +1105,7 @@
         /* The film's last frame melts into the plan picture (they differ in light and colour: a straight cut blinked,
            2026-12-22), as a floor switch's does. */
         view.style.opacity = '0';
-        await picture;
+        await SiteWait.on(picture);
         openPlan(f);
         await frame();
         await frame();
@@ -1285,8 +1290,9 @@
     const o = flights && flights.opening;
     if (!o) return false;
     busy = true;
+    const waited = SiteWait(); // until the opening moves
     const ok = await loadFlight(o.file);
-    if (!ok) { busy = false; return false; }
+    if (!ok) { waited(); busy = false; return false; }
     holdQuiet(true);
     flightVideo.playbackRate = 1;
     placeOpening();
@@ -1296,19 +1302,20 @@
       flightBox.hidden = false;
       flightBox.style.opacity = '1';
       opening.held = true;
+      waited();
       return true;
     }
     await seekFlight(0);
     /* Skipped (the intro's Skip, 2026-12-19) before the film began. */
-    if (opening.done) return true;
+    if (opening.done) { waited(); return true; }
     flightBox.style.opacity = '0';
     flightBox.hidden = false;
     return new Promise((finish) => {
       let first = true;
       let over = false;
       let watch = 0;
-      const done = (v) => { if (over) return; over = true; clearInterval(watch); finish(v); };
-      const shown = () => { if (!first) return; first = false; flightBox.style.opacity = '1'; window.dispatchEvent(new CustomEvent('site-opening')); };
+      const done = (v) => { if (over) return; over = true; waited(); clearInterval(watch); finish(v); };
+      const shown = () => { if (!first) return; first = false; waited(); flightBox.style.opacity = '1'; window.dispatchEvent(new CustomEvent('site-opening')); };
       /* Not allowed to play by itself (an iPhone in Low Power Mode), or stuck: straight to the front of the house. */
       const refused = async () => {
         if (over) return;
@@ -1704,7 +1711,7 @@
         const el = await playSwitch(legs[i].film, shown, () => { setMode('moving'); clearPlan(); window.Sound && Sound.play('glide'); });
         if (!el) { ok = false; break; }
         shown = el;
-        await images[i];
+        await SiteWait.on(images[i]);
         /* The film's last frame and the plan picture differ by a pixel or two (the live switch lands a hair off the
            flight's landing the plan picture was taken from), so a straight cut jumped (owner: "there is a glitch at the end
            of every switch"): the last plan is drawn unseen on the canvas over the film's last frame and faded in. */
@@ -1727,7 +1734,7 @@
     }
     /* No film (missing or unplayable): the plan on screen dissolves straight into the new one, never out to blank through
        the veil (2026-12-09, owner: "the site fades out then show the new floor"). */
-    await Promise.all(images);
+    await SiteWait.on(Promise.all(images));
     const still = view.cloneNode(false);
     still.getContext('2d').drawImage(view, 0, 0);
     Object.assign(still.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
@@ -1747,7 +1754,7 @@
     if (!f) return;
     busy = true;
     window.Sound && Sound.play('leave');
-    await planImage(f);
+    await SiteWait.on(planImage(f));
     entered = null;
     await fadeThrough(async () => openPlan(f));
     busy = false;
@@ -2024,6 +2031,7 @@
     };
     requestAnimationFrame(step);
   };
+  let stillWait = null;
   /* by: -1 when stepping back a picture (owner 12-11: "reverse the animation when moving to the left image"). */
   function openStill(i, by) {
     const item = stripList[i];
@@ -2032,6 +2040,9 @@
     const back = !opening && (by !== undefined ? by < 0 : i < showing);
     if (!opening) stillUnder.src = stillImage.src;
     stillImage.src = item.file;
+    if (stillWait) stillWait();
+    stillWait = null;
+    if (!stillImage.complete) { stillWait = SiteWait(); stillImage.addEventListener('load', stillWait, { once: true }); stillImage.addEventListener('error', stillWait, { once: true }); }
     $('tour-still-title').textContent = item.title || '';
     $('tour-still-title').hidden = !item.title;
     stillBox.hidden = false;
@@ -2041,6 +2052,8 @@
     strip.querySelectorAll('button').forEach((b, k) => b.classList.toggle('is-on', k === i));
   }
   function closeStill() {
+    if (stillWait) stillWait();
+    stillWait = null;
     sandId += 1;
     sandDone();
     stillBox.hidden = true;

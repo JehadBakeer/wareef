@@ -278,6 +278,7 @@
       </div>
     </section>
     <div data-el="layer"></div>
+    <div class="wx-wait" aria-hidden="true"><i></i></div>
     <div class="wx-trouble" data-el="trouble" hidden>
       <p data-t="trouble"></p>
       <div><button class="wx-retry" type="button" data-el="retry" data-t="retry"></button><button class="wx-retry" type="button" data-el="troublePlan" data-t="plan"></button></div>
@@ -2200,7 +2201,7 @@
     const stuck = (h.busy || (W() && W().busy)) && ['room', 'plan', 'rise'].includes(screen);
     if (stuck) { if (!busySince) busySince = performance.now(); } else busySince = 0;
     const troubleOff = !(busySince && performance.now() - busySince > 25000);
-    if ($.trouble.hidden !== troubleOff) $.trouble.hidden = troubleOff;
+    if ($.trouble.hidden !== troubleOff) { $.trouble.hidden = troubleOff; root.classList.toggle('wx-in-trouble', !troubleOff); }
   };
   let lastProg = '';
   /* The plan's marks and room names laid out only when something they depend on changes (PERFORMANCE PHASE 01: the

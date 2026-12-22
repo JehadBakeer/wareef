@@ -531,7 +531,7 @@
   const filmJobs = new Map();
   const keepFilm = (src) => {
     if (!src || filmUrls.has(src)) return Promise.resolve();
-    if (!filmJobs.has(src)) filmJobs.set(src, fetch(src).then((r) => (r.ok ? r.blob() : null)).then((blob) => { if (blob) filmUrls.set(src, URL.createObjectURL(blob)); }).catch(() => {}).finally(() => filmJobs.delete(src)));
+    if (!filmJobs.has(src)) filmJobs.set(src, fetch(SiteNet.film(src)).then((r) => (r.ok ? r.blob() : null)).then((blob) => { if (blob) filmUrls.set(src, URL.createObjectURL(blob)); }).catch(() => {}).finally(() => filmJobs.delete(src)));
     return filmJobs.get(src);
   };
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
@@ -560,7 +560,7 @@
          fetched, and then was played and cut off, which skipped the move into the floor (2026-12-22, owner's iPhone). */
       const ok = () => { if (placed && flightVideo.readyState >= 3) over(true); };
       const bad = () => { if (!placed) return; if ((tries += 1) > 2) over(false); else put(tries > 1); };
-      const put = (direct) => { placed = true; flightVideo.dataset.src = src; flightVideo.src = (!direct && filmUrls.get(src)) || src; flightVideo.load(); };
+      const put = (direct) => { placed = true; flightVideo.dataset.src = src; flightVideo.src = (!direct && filmUrls.get(src)) || SiteNet.film(src); flightVideo.load(); };
       let dropped = false;
       drop = () => { dropped = true; over(false); };
       flightVideo.addEventListener('canplaythrough', ok);
@@ -589,14 +589,57 @@
     await fetchFloors()[0];
     if (hoverLevel === null) preloadFlight(0);
   };
-  /* Their fetching starts at Start already, while the opening (in memory by then) plays: the line is free. */
+  /* The 3D house's files (9 MB and its engine), kept in memory for startHouse. They come before the other floors' films
+     (2026-12-22, owner: "where did the gausian orbit go"): behind and beside those, on a slow line the house could only be
+     turned more than a minute after Start. */
+  /* How far it is, for the bar at the rest view (ui.js): 0 to 1, or null once it is not coming. */
+  const tellHouse = (k) => { window.SiteHouseProgress = k; window.dispatchEvent(new CustomEvent('site-house-load')); };
+  let houseJob = null;
+  const houseFiles = () => {
+    if (houseJob) return houseJob;
+    const twice = async (get) => {
+      for (let n = 0; ; n += 1) {
+        try { return await get(); } catch (error) { if (n) throw error; await wait(1500); }
+      }
+    };
+    const answer = async (src) => { const res = await fetch(src); if (!res.ok) throw new Error(`${src} ${res.status}`); return res; };
+    /* the house itself, told as it comes in; on a slow line the copy without its shifting reflections (5 MB, not 9) */
+    const splat = SiteNet.slow ? { src: 'splat/orbit-light.sog', bytes: 5019069 } : { src: 'splat/orbit.sog', bytes: 9187973 };
+    const house = async () => {
+      const res = await answer(splat.src);
+      const reader = res.body.getReader();
+      const pieces = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        pieces.push(value);
+        got += value.length;
+        tellHouse(0.95 * Math.min(1, got / splat.bytes));
+      }
+      return new Blob(pieces).arrayBuffer();
+    };
+    houseJob = Promise.all([
+      import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
+      import('./splat/splat-orbit.js?v=20261222a'),
+      twice(async () => (await answer('splat/orbit-camera.json')).json()),
+      twice(house),
+    ]);
+    houseJob.catch(() => tellHouse(null)); /* why: startHouse */
+    return houseJob;
+  };
+  /* What the other films wait for: the house in, or not coming, or a line so slow that they should not wait longer. */
+  const afterHouse = () => Promise.race([houseFiles().catch(() => {}), wait(60000)]);
+  const started = new Promise((done) => { if (window.SiteStarted) done(); else window.addEventListener('site-start', done, { once: true }); });
+  /* The first floor's film, then the house: fetched once the first view is in, while the landing page is read. The other
+     films from Start on. */
   let floorFetch = null;
   const fetchFloors = () => {
     if (floorFetch) return floorFetch;
     const all = Object.values((flights && flights.levels) || {}).flat();
     if (fromFile || !all.length) return [Promise.resolve()];
     const first = keepFilm(inFilm(all[0]));
-    floorFetch = [first, first.then(() => keepFilms([...all.slice(1).map(inFilm), ...all.map(outFilm)]))];
+    floorFetch = [first, first.then(afterHouse).then(() => started).then(() => keepFilms([...all.slice(1).map(inFilm), ...all.map(outFilm)]))];
     return floorFetch;
   };
   window.addEventListener('site-start', () => fetchFloors(), { once: true });
@@ -945,7 +988,7 @@
       el.addEventListener('canplaythrough', () => done(true), { once: true });
       el.addEventListener('error', () => done(false), { once: true });
     });
-    el.src = src;
+    el.src = SiteNet.film(src);
     flightBox.append(el);
     SiteWait.film(el);
     switchVideos.set(src, el);
@@ -2294,10 +2337,10 @@
     restKept = true;
     /* The floor switches are not fetched here as well (PERFORMANCE PHASE 01: they were downloaded twice); their own
        players (readySwitches) load them once. */
-    keepFilms([...Object.values(flights.levels || {}).flat().flatMap((item) => [item.in, item.out, item.outFast])])
+    afterHouse()
+      .then(() => { readySwitches(); return keepFilms([...Object.values(flights.levels || {}).flat().flatMap((item) => [item.in, item.out, item.outFast])]); })
       .then(() => (window.Walkthrough && Walkthrough.keepAll ? Walkthrough.keepAll() : null))
       .catch(() => {});
-    readySwitches();
   };
   /* What the guided tour (guide.js, 2026-12-11) and the new interface (ui.js, 2026-12-17) drive. */
   window.SiteGuideHooks = {
@@ -2555,8 +2598,35 @@
   /* A film too big for the web host (GitHub Pages takes files up to 100 MB) goes up in pieces: <film>.parts holds how
      many, <film>.part1, .part2 ... are its bytes in order. When the whole film is not there, the pieces are fetched
      together and joined back into the same film. */
-  const fetchWhole = async (url, onBytes) => {
-    let responses = [await fetch(url)];
+  /* The opening film, the first big file, is what the line is judged by before anything else is known: if after its first
+     moments the rest of it would take longer than OPENING_WAIT, it is left for its light copy (SiteNet). */
+  const OPENING_WAIT = 8000;
+  const OPENING_LOOK = 1200;
+  const fetchOpening = async (url, onBytes) => {
+    const light = SiteNet.lightOf(url);
+    if (!light) return fetchWhole(url, onBytes);
+    if (SiteNet.slow) return fetchWhole(light, onBytes);
+    const cut = new AbortController();
+    let first = null;
+    let judged = false;
+    try {
+      return await fetchWhole(url, (got, total) => {
+        const now = performance.now();
+        if (!first) first = { now, got };
+        else if (!judged && total && now - first.now > OPENING_LOOK) {
+          judged = true;
+          const perMs = (got - first.got) / (now - first.now);
+          if ((total - got) / perMs > OPENING_WAIT) { SiteNet.judge((perMs * 8) / 1000); SiteNet.slow = true; cut.abort(); return; }
+        }
+        onBytes(got, total);
+      }, cut.signal);
+    } catch (error) {
+      if (!cut.signal.aborted) throw error;
+      return fetchWhole(light, onBytes);
+    }
+  };
+  const fetchWhole = async (url, onBytes, signal) => {
+    let responses = [await fetch(url, { signal })];
     if (!responses[0].ok) {
       const count = await fetch(`${url}.parts`).then((r) => (r.ok ? r.text() : '0')).then((t) => parseInt(t, 10) || 0);
       if (!count) throw new Error(`${url}: ${responses[0].status}`);
@@ -2596,7 +2666,7 @@
       };
       const tellOpening = (got, total) => {
         if (!total) return;
-        window.SiteLoadProgress = Math.min(1, got / total) * 0.3;
+        window.SiteLoadProgress = Math.max(window.SiteLoadProgress || 0, Math.min(1, got / total) * 0.3); /* never back, if the light copy takes over */
         window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress }));
       };
       /* Phones on a slow connection (2026-12-15, owner: "reduce the loading time so that i can test it on a phone with a
@@ -2610,7 +2680,7 @@
       if (flights && flights.opening && flights.opening.tall && tallScreen()) Object.assign(flights.opening, { file: flights.opening.tall, frames: flights.opening.tallFrames, upright: true });
       const openingFile = flights && flights.opening && flights.opening.file;
       if (openingFile) {
-        const url = await fetchWhole(openingFile, tellOpening).catch(() => null);
+        const url = await fetchOpening(openingFile, tellOpening).catch(() => null);
         if (url) filmUrls.set(openingFile, url);
         await loadFlight(openingFile);
       }
@@ -2665,7 +2735,8 @@
       window.SiteReady = true;
       window.dispatchEvent(new CustomEvent('site-ready'));
       plans.floors.forEach(planImage);
-      /* The 3D house (9 MB): fetched from Start on, after the first floor's film. */
+      /* The 3D house (9 MB): fetched after the first floor's film (houseFiles), put together from Start on. */
+      window.SiteLiveReady.then(() => fetchFloors()[0]).then(houseFiles).catch(() => {});
       const startHouse = async () => {
         let made = null;
         let drawn = false;
@@ -2680,6 +2751,7 @@
         const lost = (why) => {
           console.warn('[house] the 3D house stopped, the still picture instead:', why);
           gone = true;
+          tellHouse(null);
           if (!made || splat !== made) return;
           splat = null;
           turn.on = false;
@@ -2689,11 +2761,7 @@
         };
         try {
           const small = !!(window.SiteTouch && SiteTouch.small);
-          const [pc, mod, camera] = await Promise.all([
-            import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
-            import('./splat/splat-orbit.js?v=20261220sc'),
-            fetch('splat/orbit-camera.json').then((res) => { if (!res.ok) throw new Error(`orbit-camera.json ${res.status}`); return res.json(); }),
-          ]);
+          const [pc, mod, camera, splatData] = await houseFiles();
           /* Drawn at the screen's own resolution, only the part inside the stage; smaller while it moves if the measured
              frame times call for it, down to minScale, and full size again on the first still frame. */
           made = mod.createSplatOrbit({
@@ -2701,6 +2769,7 @@
             container: frameBox,
             camera,
             splatUrl: 'splat/orbit.sog',
+            splatData,
             clip: () => stageBox(),
             maxPixels: small ? 3.0e6 : 1920 * 1080,
             motionScale: small ? 0.7 : 1,
@@ -2713,7 +2782,7 @@
           });
           const layers = [...frameBox.querySelectorAll('canvas')];
           layers.forEach((el) => { el.style.opacity = '0'; });
-          if (!(await made.initialize())) { made.dispose(); return; }
+          if (!(await made.initialize())) { tellHouse(null); made.dispose(); return; }
           await window.SiteLiveReady;
           /* Brought in, unseen, at the house and not under a film, and shown only once the house itself is in its picture:
              its first frames hold the sky alone. */
@@ -2730,9 +2799,11 @@
           resumeAt = performance.now() + RESUME_MS;
           layers.forEach((el) => { el.style.opacity = ''; el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); });
           window.SiteOrbitLive = true;
+          tellHouse(1);
           window.dispatchEvent(new CustomEvent('site-orbit-live'));
         } catch (error) {
           console.warn('[house] the 3D house could not be shown, the still picture instead:', error);
+          tellHouse(null);
           if (made) { if (splat === made) splat = null; made.dispose(); }
         }
       };

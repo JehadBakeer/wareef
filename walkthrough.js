@@ -127,7 +127,7 @@
   const fileOf = (url) => {
     fileUsed.set(url, performance.now());
     if (!files.has(url)) {
-      const promise = fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const promise = fetch(SiteNet.film(url)).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
       promise.then((blob) => { if (files.get(url) === promise) fileSizes.set(url, blob.size); }, () => { if (files.get(url) === promise) files.delete(url); });
       files.set(url, promise);
     }
@@ -861,7 +861,7 @@
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
     /* From memory when its file is already here. */
-    video.src = fileUrls.get(file) || file;
+    video.src = fileUrls.get(file) || SiteNet.film(file);
     clipsBox.append(video);
     videos.set(file, SiteWait.film(video));
     return video;

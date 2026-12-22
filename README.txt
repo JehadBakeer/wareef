@@ -1,3 +1,8 @@
+2026-12-22 NO ORBIT (owner: "remove the orbit for good"): the house no longer turns. After the opening, and after leaving a
+floor, it rests on a still (ui/rest.jpg, ui/rest-phone.jpg; upright phones flights/phone/rest-tall.jpg). The orbit films,
+the Gaussian splat (splat/) and their code are gone; the last version with them is commit e9f4aa6. Everything below about
+the orbit film, its drag, scrub bar and seam is history.
+
 PROTOTYPE 4 (RENDERED)
 ======================
 (Renamed 2026-12-01 from "Wareef Walkthrough (no render)". The live 3D site is "Prototype 4 (live)".)

@@ -1,15 +1,10 @@
 /* Prototype 4 (rendered): the live site (Prototype 4 (live), homes/wareef-a28) with its 3D swapped for pictures and films
    made from it (2026-12-04, owner: "the goal for the rendered site is to be exactly like the live site but have it pre
    rendered"). The page, its buttons, texts and Arabic are the live site's; what the live site draws in 3D comes from:
-     Orbit      orbit.mp4, one full turn of the live orbit (its centring slide included) at 60 frames a second. Under the
-                picture each frame carries the floors' hit boxes in flat colours (which floor is under the pointer) and,
-                for each floor, the light the live site's glow adds to it (the lit frame less the unlit one), so the
-                floor pointed at lights exactly as on the live site: gold walls and slabs, bright glass, the gold band.
-                The tip and its leader line stand where the live site puts them (orbit.json tips).
+     House      a still picture of the house (no orbit, owner 12-22); the floor pointed at is lit live over it (live3d.js).
      Flights    flights\: the live camera's flight from the orbit into each floor's plan and back out, all from one
-                angle, the street side (owner: "make it one angle to make the project as small as possible"). A click
-                turns the orbit the short way to that angle, then the flight plays; the way out flies back to it and
-                hands over to the orbit film on the frame it ends on, picking up speed as the live orbit does.
+                angle, the street side (owner: "make it one angle to make the project as small as possible"). The way
+                out flies back to it and hands over to the still.
      Plans      plans\, each the last frame of its flight in, with the rooms' shapes and dots.
      Stops      the walkthrough (walkthrough.js): 360° pictures with a film for each move (first floor so far).
    Between a plan and a stop it is a plain fade (owner: "dont do flights in and out of rooms to floor plan keep those a
@@ -37,39 +32,11 @@
      every control and leads the visit; this file only plays the films, the orbit and the plans for it. The old controls
      (floor tips, room cards, the Play button, wheel steps) stay off while NEW_UI is on. */
   const NEW_UI = true;
-  /* No orbit (owner 12-17: "remove the orbit and keep the landing then settling on top"): the opening's lift ends on the
-     rest view and stays there; floors light up under the pointer (a finger: first tap lights, second goes in) and a
-     click goes in. The orbit film is only still used, held on that same frame, for the floor films. */
-  const REST = true;
-  /* The orbit back on top of the rest view (owner 12-17: "reimplement the orbit but at 60fps", "no need to refilm"): the
-     60 fps orbit films load once the house is on screen; from then a drag at the rest view turns the house (the orbit's
-     frame at the opening's end time is the rest view). Until they are in, the rest view stays a still. */
-  let orbitLive = false;
-  window.SiteRest = REST;
-  /* When the orbit films start: once the rooms are all kept, or at the first drag on the house, whichever comes first. */
-  let wantOrbit;
-  const orbitWanted = new Promise((go) => { wantOrbit = go; });
-  /* GAUSSIAN SPLAT ORBIT (PERFORMANCE PHASE 02, behind a flag; docs/SPLAT-ORBIT.md): with ?orbit=splat (or localStorage
-     'wareef-orbit' = 'splat', or window.SITE_SPLAT_ORBIT = true before this file) the house turns as a trained Gaussian
-     splat (splat/orbit.sog drawn by PlayCanvas, splat/splat-orbit.js) on the same camera path, instead of the orbit films,
-     which are then not downloaded. ?orbit=video, no flag, no WebGL2, a missing asset or a lost GPU context: the films, as
-     before. Everything else (the opening, the flights, the plans, the stops, the floor lights) is unchanged. */
-  /* DEFAULT since 2026-12-20 (owner: "push them to main so that they are the default"): the splat on every device that
-     has WebGL2; ?orbit=video, localStorage 'wareef-orbit' = 'video' or window.SITE_SPLAT_ORBIT = false keep the films.
-     A device without WebGL2, a failed load or a lost GPU context falls back to the films by itself. */
-  const SPLAT_ORBIT = (() => {
-    try {
-      const asked = new URLSearchParams(location.search).get('orbit');
-      if (asked) return asked !== 'video';
-      if (window.SITE_SPLAT_ORBIT === false || localStorage.getItem('wareef-orbit') === 'video') return false;
-      return true;
-    } catch (error) { return true; }
-  })();
-  /* The splat renderer while it is the orbit (null: the films). */
-  let splat = null;
-  let splatShown = null;
-  let splatFailed = () => {};
-
+  /* NO ORBIT (owner 12-22: "remove the orbit for good"): the house does not turn. The opening's lift ends on the rest view
+     and stays there, a still picture (ui/rest.jpg, ui/rest-phone.jpg; upright phones flights/phone/rest-tall.jpg); floors
+     light up under the pointer (a finger: first tap lights, second goes in) and a click goes in. The orbit films, the
+     Gaussian splat and everything that turned them are in git history before this change (last in e9f4aa6). orbit.json stays:
+     the camera path it describes is what places the floor lights on the still. */
   const loadData = (name) => (fromFile && window.SITE_DATA ? Promise.resolve(window.SITE_DATA[name])
     : fetch(`${name}.json`, { cache: 'no-cache' }).then((r) => r.json()).catch(() => window.SITE_DATA && window.SITE_DATA[name]));
   let orbit = null;
@@ -88,12 +55,9 @@
     app.dataset.mode = next;
     $('floor-index').hidden = $('prompt').hidden = $('legal').hidden = true;
     $('start-walk').hidden = next !== 'building' || !openingOver;
-    $('orbit-scrub').hidden = next !== 'building';
     $('unit').hidden = next !== 'floor';
     markersBox.hidden = next !== 'floor';
     if (next !== 'building') setHover(null);
-    /* only the scene on screen works (PERFORMANCE PHASE 01): the orbit is suspended while a plan, a stop or a flight is up */
-    if (next === 'building') orbitRenderer.resume(); else if (next === 'floor' || next === 'show') orbitRenderer.suspend();
     syncOrbitButton();
   };
   /* The Whole house view button hides at the orbit itself (tour.js goToOrbit). */
@@ -239,222 +203,17 @@
     if (planFill.style.opacity !== o) planFill.style.opacity = o;
   };
 
-  /* ---------- The orbit film (2026-12-05, owner: "I want the orbit to be a video that is rendered like the rest of the
-     site ... Load that video when the site starts, fully"): one film, orbit.mp4, fetched whole before the orbit shows and
-     played by the browser for the slow turn. Turning by hand is the scrub (owner, 2026-12-05: "make the scrub interactable
-     from anywhere"): a drag anywhere on the orbit, or on the scrub bar, puts the film straight on the angle asked for.
-     (orbit-reverse.mp4, the film backwards for a drag that played it in reverse, is no longer needed.) ---------- */
-  const video = $('orbit-video');
-  /* THE DRAG COPY (2026-12-13, owner: "we need a work around for this"): at 1600 x 900 every jump in the film costs about
-     50 ms, so a drag showed only ~18 pictures a second. As YouTube shows small previews while its bar is dragged, a drag
-     (and its coast, and the quick turn before a floor's flight) jumps through orbit-drag.mp4, the same frames at 854 x 480
-     (~16 ms a jump), laid over the sharp film; once the turn stops the sharp film is put on the same frame and the copy
-     goes as soon as that frame is on screen. The slow turn and anything still always show the sharp film. */
-  const dragVideo = $('orbit-drag-video');
-  let dragReady = false;
-  let fast = false;
+  /* ---------- The house at rest: one still picture, the opening film's last frame ---------- */
+  const houseStill = $('house-still');
   const frameBox = $('orbit-frame');
-  const placeVideo = () => {
+  const placeHouse = () => {
     if (!orbit) return;
     const at = orbitPlace();
     Object.assign(frameBox.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
-    [video, dragVideo].forEach((film) => Object.assign(film.style, { width: `${at.w}px`, height: `${at.h}px` }));
-    if (splat) splat.resize();
   };
   const duration = () => orbit.seconds;
-  const wrapTime = (t) => ((t % duration()) + duration()) % duration();
-  const RATE = { min: 1 / 16, max: 6 };
-  const active = video;
-  /* The film's time of the frame on screen (from the film itself, as each frame goes up). */
-  let shownTime = 0;
-  const filmTimeNow = () => shownTime;
-  const forwardTime = (film, t) => wrapTime(t);
-  const show = () => {};
-  const pauseFilms = () => { if (splat) splat.play(0); if (!video.paused) video.pause(); };
-  /* The forward film, still, on time t (for the flights, which start and end on known frames). */
-  /* The drag copy taken off once the sharp film's frame is up (its own frame callback does it, or two screen frames after
-     the seek if the sharp film was already on that frame). */
-  /* The drag copy lies OVER the sharp film while the hand turns it (owner 12-18: "the small film on top when there is
-     input, the big one otherwise"); the sharp film is never taken off, so if the copy has no picture for a moment the sharp
-     one shows through, never the empty ground. The copy goes off (is-off) two screen frames after the sharp film's own
-     frame is up, so that frame is surely on screen first. */
-  let dragOffSoon = false;
-  const hideDrag = () => {
-    if (fast || dragVideo.classList.contains('is-off') || dragOffSoon) return;
-    dragOffSoon = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => { dragOffSoon = false; if (!fast) dragVideo.classList.add('is-off'); }));
-  };
-  const holdAt = (t) => new Promise((done) => {
-    pauseFilms();
-    switching = null;
-    fast = false;
-    show(video);
-    shownTime = wrapTime(t);
-    /* The splat: put on that angle, done once that frame is on screen (or after 600 ms, as the film's late fallback). */
-    if (splat) {
-      const at = shownTime;
-      let finished = false;
-      const end = () => { if (finished) return; finished = true; if (splatShown === end) splatShown = null; done(); };
-      splatShown = end;
-      splat.setProgress(at / duration());
-      setTimeout(end, 600);
-      return;
-    }
-    /* The drag copy is taken off when the sharp film's frame is actually up (onFrame), not at 'seeked', which can come
-       before it is painted: hidden then, the sharp film's old frame showed for a moment (owner 12-18: "the screen blinks
-       between two orbit films"). A late fallback in case no new frame comes. */
-    const ended = () => { setTimeout(hideDrag, 1200); done(); };
-    if (Math.abs(video.currentTime - shownTime) < 0.25 / orbit.fps && !video.seeking) { ended(); return; }
-    video.currentTime = shownTime + 0.25 / orbit.fps;
-    let finished = false;
-    const end = () => { if (finished) return; finished = true; ended(); };
-    video.addEventListener('seeked', end, { once: true });
-    setTimeout(end, 600);
-  });
-  let switching = null;
-  /* Plays the slow turn at v film-seconds a second (still at 0). */
-  const drive = (v) => {
-    if (switching) return;
-    if (v < RATE.min * 0.5) { pauseFilms(); return; }
-    const rate = clamp(v, RATE.min, RATE.max);
-    if (splat) { splat.play(rate / duration()); return; }
-    if (Math.abs(active.playbackRate - rate) > 0.01) active.playbackRate = rate;
-    if (active.paused) active.play().catch(() => {});
-  };
-
-  /* ---------- The scrub bar (2026-12-05, owner: "add a scrub"): its handle stands at the film's angle and moves as the
-     house turns; dragging it puts the forward film on that angle (a seek, one at a time, always to the latest place
-     asked for). Letting go, the turn waits 4 s and picks up over 2 s, as after a drag on the house. ---------- */
-  const scrubBox = $('orbit-scrub');
-  const scrubRange = $('orbit-scrub-range');
-  let scrubbing = false;
-  let scrubSeek = { busy: false, want: null };
-  const showScrub = () => {
-    const at = (shownTime / duration()) * 100;
-    scrubRange.style.setProperty('--at', `${at}%`);
-    if (!scrubbing) scrubRange.value = String(Math.round(shownTime * orbit.fps));
-  };
-  const seekScrub = () => {
-    if (scrubSeek.busy || scrubSeek.want === null) return;
-    const target = scrubSeek.want;
-    scrubSeek.want = null;
-    /* The splat has no seek: the angle is drawn at the next screen frame. */
-    if (splat) { switching = null; splat.play(0); splat.setProgress(target / duration()); return; }
-    scrubSeek.busy = true;
-    pauseFilms();
-    switching = null;
-    show(video);
-    const film = fast ? dragVideo : video;
-    film.currentTime = target + 0.25 / orbit.fps;
-    let finished = false;
-    /* The film's time, the lit floor and the tip are taken only from the frame actually put on screen (onFrame), not
-       from the seek's end (2026-12-13, owner: "the frame reverts when the masks apply"): the seek ended before its frame
-       was up, so the glow went ahead to the new frame, then a late frame callback for the old one pulled it back. */
-    const end = () => {
-      if (finished) return;
-      finished = true;
-      scrubSeek.busy = false;
-      seekScrub();
-    };
-    film.addEventListener('seeked', end, { once: true });
-    setTimeout(end, 600);
-  };
-  let scrubLast = null;
-  const scrubTo = (frameNumber) => {
-    const want = wrapTime(Math.round(frameNumber) / orbit.fps);
-    /* Already on (or on its way to) that frame: no new seek. */
-    if (scrubLast !== null && Math.abs(want - scrubLast) < 0.5 / orbit.fps) return;
-    scrubLast = want;
-    scrubSeek.want = want;
-    seekScrub();
-  };
-  /* ---------- The orbit renderer (PERFORMANCE PHASE 01; docs/ORBIT-RENDERER.md). Everything below this object (the
-     hand, the easing, the coast, the floors, the guided 360) speaks to the house's picture only through it, in turn
-     progress 0..1 (0 = the street side, frame 0 of the film; increasing = the film's own direction). A future renderer
-     (the Gaussian splat, phase 02) replaces this object; the video specifics (two films, frame callbacks, seeks) stay
-     inside it. Flights and the rest view still hold the film on exact frames (holdAt), video-only by nature. ---------- */
-  let orbitSuspended = false;
-  const orbitRenderer = {
-    get kind() { return splat ? 'splat' : 'video'; },
-    /* resolves once the renderer can show any angle (the interaction film is in) */
-    initialize: () => window.SiteOrbitReady || Promise.resolve(false),
-    activate() { orbitSuspended = false; placeVideo(); if (splat) splat.activate(); },
-    /* show the angle at progress p (0..1, wraps); coalesced: one seek at a time, always to the latest angle asked for */
-    setProgress(p) { if (orbit) scrubTo(p * turnFrames()); },
-    /* the angle on screen now, from the frame actually presented */
-    get progress() { return orbit ? shownTime / duration() : 0; },
-    /* the slow turn: rate in turns per second (0 = still) */
-    play(turnsPerSecond) { if (!orbit || orbitSuspended) { pauseFilms(); return; } drive(turnsPerSecond * duration()); },
-    resize() { placeVideo(); },
-    suspend() { orbitSuspended = true; pauseFilms(); if (splat) splat.suspend(); },
-    resume() { orbitSuspended = false; if (splat) splat.resume(); },
-    dispose() {
-      pauseFilms();
-      if (splat) { splat.dispose(); splat = null; }
-      [video, dragVideo].forEach((film) => {
-        const src = film.getAttribute('src');
-        film.removeAttribute('src');
-        film.load();
-        if (src && src.startsWith('blob:')) URL.revokeObjectURL(src);
-      });
-      orbitLive = false;
-    },
-  };
-  window.SiteOrbitRenderer = orbitRenderer;
-  /* The frame count of a full turn, and how many frames a pixel of drag anywhere is: as the live site's OrbitControls,
-     one stage height of drag is one whole turn (owner, 2026-12-05: "do one to four now", item 1; 0.46 deg a pixel at
-     790 px). The scrub bar keeps its own: its width is the whole turn. */
-  const turnFrames = () => Math.round(duration() * orbit.fps);
-  const framesPerPixel = () => turnFrames() / Math.max(200, stageBox().height || 790);
-  /* The most the film turns from one shown frame to the next (item 2): 5 degrees, so even a very fast flick moves in
-     even steps. */
-  const MAX_STEP_DEG = 5;
-  /* The eased turn (owner, 2026-12-05: "add the easing"): the hand, on the bar or anywhere on the orbit, sets where the
-     turn is going (goal, in frames, not wrapped); the film follows it as the live site's OrbitControls damping does,
-     catching up 0.03 of what is left each 60th of a second while the hand drags (owner, 2026-12-05: "make it ease more"; the live site's is 0.05) and 0.05 in the coast after ("the coast isn't an issue"), and coasts to a stop after the hand lets go. The 1.5 s wait
-     before the slow turn starts again is counted from when the coast ends. */
-  const turn = { cur: 0, goal: 0, on: false, braking: true, movedAt: 0 };
-  /* The coast after the hand lets go brakes harder (2026-12-10, owner: "make the glide ease at the end faster so that i
-     can easily stop where i want"): it leaves at the speed the drag had, then takes up 0.12 of what is left each 60th of
-     a second (was 0.05), and only 0.03 / 0.12 of the way still to go is kept, so it settles in about half a second, a
-     quarter as far on from where the hand let go. The live site does the same (walk.js, ORBIT_COAST). The same brake
-     when the hand stops but still holds the button (owner, 2026-12-11: "make it stop even if i didnt release the mouse"):
-     no move for HAND_STILL_MS counts as letting go, and a move after it carries on from where the film stopped. */
-  const COAST = 0.12;
-  const HAND_STILL_MS = 80;
-  const startTurn = () => {
-    if (turn.on) return;
-    pauseFilms();
-    if (dragReady) fast = true;
-    scrubLast = null;
-    turn.cur = shownTime * orbit.fps;
-    turn.goal = turn.cur;
-    turn.braking = true;
-    turn.on = true;
-  };
-  const scrubEnd = () => {
-    if (!scrubbing) return;
-    scrubbing = false;
-  };
-  scrubRange.addEventListener('pointerdown', () => {
-    if (mode !== 'building' || busy) return;
-    scrubbing = true;
-    pending = 0;
-    speed = 0;
-    resumeAt = Infinity;
-    setHover(null);
-  });
-  scrubRange.addEventListener('input', () => {
-    if (mode !== 'building' || busy) return;
-    pending = 0;
-    speed = 0;
-    resumeAt = Infinity;
-    startTurn();
-    /* The handle's place as an angle, taken the near way round from where the turn is going. */
-    const at = Number(scrubRange.value);
-    turn.goal = at + turnFrames() * Math.round((turn.goal - at) / turnFrames());
-  });
-  ['pointerup', 'pointercancel', 'lostpointercapture', 'change'].forEach((type) => scrubRange.addEventListener(type, scrubEnd));
+  /* The rest view's place on the camera path (seconds along it), for the floor lights and the tip. */
+  const restTime = () => (flights && flights.opening ? flights.opening.endTime : 0);
 
   /* ---------- The floor pointed at: its glow, its tip and the leader line (tour.js setHoverFloor), drawn live ---------- */
   let live = window.Live3D || null; /* set once live3d.js is in (window.Live3DReady, loaded after the first screen) */
@@ -484,10 +243,10 @@
   /* The tip sits up and to the right of a dot on the floor's front corner, a fine line out to the box's bottom corner. */
   function placeTip() {
     if (hoverLevel === null) return;
-    let spot = liveOk ? live.tipOf(hoverLevel, filmTimeNow()) : null;
+    let spot = liveOk ? live.tipOf(hoverLevel, restTime()) : null;
     if (!spot && orbit.tips && orbit.tips.length) {
       const n = orbit.tips.length;
-      const sample = orbit.tips[Math.round((filmTimeNow() / duration()) * n) % n];
+      const sample = orbit.tips[Math.round((restTime() / duration()) * n) % n];
       spot = sample && sample[hoverLevel];
     }
     if (!spot) return;
@@ -512,7 +271,7 @@
     /* on the upright rest still, its own camera */
     const still = tallRestCam();
     const at = still ? tallRestPlace() : orbitPlace();
-    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, still || filmTimeNow());
+    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, still || restTime());
   };
   /* The lit floor drawn for the frame on screen (only while one glows or fades). */
   let glowDrawn = false;
@@ -521,166 +280,22 @@
     /* Not over another film (2026-12-12, owner: "the masks glitch when the guide highlights them"): during the opening
        drop, and any flight that is not the floor glide, the orbit film is held under the flight, so a glow drawn for the
        orbit's frame landed in the wrong place. It shows once the orbit is on screen again. */
-    const on = (mode === 'building' || gliding) && !(busy && !gliding) && glows.some((g) => g > 0);
+    const on = mode === 'building' && !busy && glows.some((g) => g > 0);
     if (!on) {
       if (glowDrawn) { live.clear(); glowDrawn = false; }
       return;
     }
     const still = tallRestCam();
-    live.drawOrbit(still || filmTimeNow(), glows, still ? tallRestPlace() : orbitPlace());
+    live.drawOrbit(still || restTime(), glows, still ? tallRestPlace() : orbitPlace());
     glowDrawn = true;
   };
 
-  /* Every frame either film puts on screen: its time noted, the lit floor and the tip moved with it. */
   let pointer = null;
   let drag = null;
-  let frameNo = 0;
-  const onFrame = (film) => function frameUp(now, meta) {
-    /* The sharp film's frames count unless the drag copy is in use; the copy's only while it is. */
-    const counts = film === dragVideo ? fast : !fast;
-    if (film === dragVideo && fast && dragVideo.classList.contains('is-off')) dragVideo.classList.remove('is-off');
-    if (film === video && !fast) hideDrag();
-    if (counts && !switching && (mode === 'building' || gliding)) {
-      frameNo += 1;
-      shownTime = forwardTime(film, meta.mediaTime);
-      showScrub();
-      if (pointer && !drag && !busy && frameNo % 4 === 0) setHover(floorAt(pointer.x, pointer.y));
-      drawGlow();
-      placeTip();
-    }
-    film.requestVideoFrameCallback(frameUp);
-  };
-  /* The splat's frames, as the film's: its angle noted as each frame goes up, the lit floor and the tip moved with it. */
-  let splatFrames = 0;
-  const onSplatFrame = (progress) => {
-    splatFrames += 1;
-    if (splatShown) splatShown();
-    if (switching || !(mode === 'building' || gliding)) return;
-    frameNo += 1;
-    shownTime = wrapTime(progress * duration());
-    showScrub();
-    if (pointer && !drag && !busy && frameNo % 4 === 0) setHover(floorAt(pointer.x, pointer.y));
-    drawGlow();
-    placeTip();
-  };
-
-  /* ---------- The turn, as the live orbit feels (ORBIT: 55 s round, waits 4 s after a drag, picks up over 2 s; the drag
-     through OrbitControls' damping): the hand's movement is taken up a share at a time, and that becomes how fast the
-     film plays, forward or in reverse ---------- */
-  /* The wait after a drag or the coast before the slow turn starts again: 1.5 s (owner, 2026-12-05: "make the pause
-     after gliding less 1-2 secs max"; the live site's is 4 s). */
-  const RESUME_MS = 1500;
-  const EASE_SECONDS = 2;
-  let speed = 0;
-  /* The slow turn by itself is back (owner 12-18: "bring back the auto orbit"), from the rest view once the orbit is in. */
-  const AUTO_TURN = true;
-  let pending = 0;
-  let resumeAt = 0;
   let last = performance.now();
-  let gliding = null;
-  let autoAt = null;
-  let autoTick = -1;
-  let loopTick = 0;
-  /* The new interface's 360° tour (owner's PDF, board 3): the orbit film plays by itself from where the opening hands
-     over, once round to the street side (time 0, where every floor's flight starts). Pause holds it; a drag on the house
-     pauses it (the visitor takes over); play carries on from wherever it stands, forward to the street side. */
-  const orbitTour = { on: false, paused: false, rate: 1.5, to: 0, from: 0, last: null, progress: 0 };
-  const endOrbitTour = () => {
-    orbitTour.on = false;
-    orbitTour.progress = 1;
-    pauseFilms();
-    holdAt(orbitTour.to).then(() => window.dispatchEvent(new CustomEvent('site-orbit-done')));
-  };
-  const orbitTourStep = () => {
-    const D = duration();
-    const total = wrapTime(orbitTour.to - orbitTour.from) || D;
-    const left = wrapTime(orbitTour.to - shownTime);
-    if (orbitTour.last !== null && (left < 1.5 / orbit.fps || left > orbitTour.last + D / 2)) { endOrbitTour(); return; }
-    orbitTour.last = left;
-    orbitTour.progress = clamp(1 - left / total, 0, 1);
-  };
-  /* A page out of sight (another tab, the window minimised; PERFORMANCE PHASE 01): the screen-frame loop stops by
-     itself, but a film the browser plays kept decoding; the slow turn is paused and eases in again on return. */
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden || !orbit) return;
-    if (mode === 'building' && !busy && !gliding) { pauseFilms(); speed = 0; resumeAt = performance.now() + RESUME_MS; }
-  });
-  /* Read-only state for measuring. */
-  window.orbitState = () => ({ shownTime, pending, speed, active: 'forward', rate: active.playbackRate, paused: active.paused && autoAt === null, switching: !!switching, renderer: orbitRenderer.kind, splat: splat ? { ...splat.stats(), frames: splatFrames } : null });
   const loop = (now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    if (orbit && gliding) {
-      /* The quick turn before a floor's flight: the film scrubbed along the eased path to the angle the flight starts
-         from (the way the scrub bar moves it), then held on its exact frame. */
-      const t = Math.min(1, (now - gliding.start) / gliding.ms);
-      if (t >= 1) {
-        if (!scrubSeek.busy) {
-          const { to, done } = gliding;
-          gliding = null;
-          holdAt(to).then(done);
-        }
-      } else {
-        pauseFilms();
-        orbitRenderer.setProgress(((gliding.from + gliding.by * smoother(t)) * orbit.fps) / turnFrames());
-      }
-    } else if (mode === 'building' && orbit && !busy) {
-      const held = (drag && drag.moved) || scrubbing;
-      if (turn.on) {
-        /* Scrubbing, on the bar or anywhere on the orbit: the film eased toward the hand, then coasting to a stop. */
-        const maxStep = (MAX_STEP_DEG / 360) * turnFrames() * Math.max(1, dt * 60);
-        /* Less ease both ways (2026-12-07, owner: "make the glide less floaty", then "more responsive, the ease in and
-           out lower"): the film takes up 0.12 of what is left each 60th of a second while the hand drags (it was 0.03)
-           and 0.15 in the coast after (it was 0.05). */
-        const braking = !scrubbing && (!held || now - turn.movedAt > HAND_STILL_MS);
-        if (braking && !turn.braking) {
-          const cut = (turn.goal - turn.cur) * (1 - 0.03 / COAST);
-          turn.goal -= cut;
-          if (drag && drag.from !== null) drag.from -= cut;
-        }
-        turn.braking = braking;
-        const step = clamp((turn.goal - turn.cur) * (1 - Math.pow(braking ? 1 - COAST : held ? 0.97 : 0.95, dt * 60)), -maxStep, maxStep);
-        turn.cur += step;
-        if (window.Sound && dt > 0) Sound.drift(((Math.abs(step) / turnFrames()) * 360) / dt / 240);
-        if (!held && Math.abs(turn.goal - turn.cur) < 0.5) {
-          turn.cur = turn.goal;
-          turn.on = false;
-          resumeAt = now + RESUME_MS;
-        }
-        if (turn.on) orbitRenderer.setProgress(turn.cur / turnFrames());
-        /* Stopped: the sharp film put on the frame the turn ended on, and the drag copy taken off once it is up. */
-        else holdAt(Math.round(turn.cur) / orbit.fps);
-        speed = 0;
-        autoAt = null;
-        orbitRenderer.play(0);
-      } else if (held) {
-        speed = 0;
-        autoAt = null;
-        orbitRenderer.play(0);
-      } else if (orbitTour.on && !orbitTour.paused) {
-        speed = 0;
-        autoAt = null;
-        if (!scrubSeek.busy) { scrubLast = null; orbitRenderer.play(orbitTour.rate / duration()); }
-        orbitTourStep();
-      } else {
-        /* The film by itself: still for 1.5 s after a drag, then picking up to full speed over 2 s. Stepped frame by frame
-           (a seek each screen frame, as the scrub), not played: the 120 fps film (owner, 2026-12-05: "render the house
-           orbit at 480p and twice the frame rate"), played, put up only about 30 pictures a second on a 60 Hz screen. */
-        /* Held still while the browser window is not the one in front (2026-12-12, CPU check): the turn is a video seek
-           every screen frame, about a third of this laptop's CPU, so it only runs while someone is looking; it eases back
-           in when the window is focused again. */
-        /* Played again, not stepped (2026-12-13, owner: "the orbit is lagging now" after it went back to 1600 x 900): at
-           that size a seek took about 42 ms, so stepping showed only about 24 pictures a second. The film is 60 fps now
-           and the browser plays it straight through, picking up speed by its playback rate. */
-        /* At rest, as the live site (2026-12-16, owner: "replace the orbit with the resting position at the end"): the film
-           no longer turns on its own after the opening or a drag; dragging still turns it. AUTO_TURN brings the turn back. */
-        speed = !AUTO_TURN || now < resumeAt || !document.hasFocus() || (REST && (!orbitLive || !openingOver)) ? 0 : Math.min(1, speed + dt / EASE_SECONDS);
-        if (speed > 0 && restOnFlight) leaveRestStill();
-        autoAt = null;
-        if (speed > 0 && !scrubSeek.busy) { scrubLast = null; orbitRenderer.play(speed / duration()); } else if (speed <= 0) orbitRenderer.play(0);
-      }
-    }
-    loopTick += 1;
     if (orbit) {
       let moving = false;
       for (let i = 0; i < 3; i += 1) {
@@ -689,8 +304,7 @@
         if (Math.abs(glows[i] - glowTargets[i]) < 0.01) glows[i] = glowTargets[i];
         moving = true;
       }
-      /* The film still (no frames coming up): the fading glow drawn here instead. */
-      if (moving && active.paused) drawGlow();
+      if (moving) drawGlow();
     }
     if (mode === 'floor' && liveOk && (live.mistOn() || mistWanted)) mistWanted = live.drawPlan(now);
     if (flightRun) flightRun(now);
@@ -698,11 +312,6 @@
   };
   let mistWanted = false;
 
-  /* iPhones (2026-12-17, owner: "the phone site dragging on the orbit doesn't work"): Safari on an iPhone, above all in
-     Low Power Mode, will not start a film that was never started by a tap, and a film that never played shows no frame
-     for a jump, so the turn by hand (jumps in a still film) did nothing. On touch screens each orbit film is started
-     and stopped once inside a tap (the Play button, or the first touch on the orbit), which lets it play and jump from then on. */
-  let filmsUnlocked = false;
   let flightUnlocked = false;
   const unlockFilms = () => {
     /* The flight player too (owner 12-18, phone: "the site doesn't play, it shows a still image and voice"): the opening
@@ -712,66 +321,30 @@
       flightUnlocked = true;
       try { const p = flightVideo.play(); flightVideo.pause(); if (p && p.catch) p.catch(() => {}); } catch (error) { flightUnlocked = false; }
     }
-    if (filmsUnlocked || !(window.SiteTouch && SiteTouch.touch)) return;
-    filmsUnlocked = true;
-    [video, dragVideo].forEach((film) => {
-      if (!film.getAttribute('src') || !film.paused) return;
-      const started = film.play();
-      if (started) started.then(() => { if (!openingOver || turn.on || drag) film.pause(); }).catch(() => { filmsUnlocked = false; });
-    });
   };
   view.addEventListener('touchend', () => { if (mode === 'building') unlockFilms(); }, { passive: true });
   view.addEventListener('pointerdown', (event) => {
     if (mode !== 'building' || busy) return;
-    drag = { x: event.clientX, from: null, moved: false, id: event.pointerId };
+    drag = { x: event.clientX, moved: false, id: event.pointerId };
     view.setPointerCapture(event.pointerId);
   });
   view.addEventListener('pointermove', (event) => {
     if (mode !== 'building' || !orbit) return;
     if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
-    if (REST && !orbitLive) {
-      if (drag && event.pointerId === drag.id && openingOver && Math.abs(event.clientX - drag.x) > 6) { drag.moved = true; wantOrbit(); if (!orbitLive) window.dispatchEvent(new CustomEvent('site-orbit-wanted')); }
-      if (pointer && !busy && openingOver) setHover(floorAt(pointer.x, pointer.y));
-      return;
-    }
-    if (REST && !openingOver) return;
-    if (drag && event.pointerId === drag.id) {
-      if (!drag.moved && Math.abs(event.clientX - drag.x) > 6) {
-        drag.moved = true;
-        /* From the rest still (the opening's or a way-out film's last frame) to the orbit film on that same frame. */
-        if (restOnFlight) leaveRestStill();
-        /* from the upright still: the orbit put on the still's own angle first, so the turn starts from the view on screen */
-        if (tallRestOn) { if (tallRestTime() != null) holdAt(tallRestTime()); setTallRest(false, 260); }
-        app.classList.add('dragging');
-        setHover(null);
-        if (orbitTour.on) orbitTour.paused = true;
-        window.dispatchEvent(new CustomEvent('orbit-drag'));
-      }
-      /* A drag anywhere on the orbit is the scrub bar's handle dragged by the same distance (owner, 2026-12-05: "make the
-         scrub interactable from anywhere so if i click and drag it works even if not on the scrub"). */
-      if (drag.moved) {
-        pending = 0;
-        resumeAt = Infinity;
-        startTurn();
-        /* From where the turn was going when the hand took hold (mid-coast too). */
-        if (drag.from === null) drag.from = turn.goal;
-        turn.goal = drag.from + (event.clientX - drag.x) * framesPerPixel();
-        turn.movedAt = performance.now();      }
-      return;
-    }
+    if (!openingOver) return;
+    if (drag && event.pointerId === drag.id && Math.abs(event.clientX - drag.x) > 6) drag.moved = true;
     if (pointer && !busy) setHover(floorAt(pointer.x, pointer.y));
   });
   const endDrag = (event) => {
     if (!drag) return;
     const press = drag;
     drag = null;
-    app.classList.remove('dragging');
     if (!press.moved && event && event.type === 'pointerup') {
       const level = floorAt(event.clientX, event.clientY);
       /* The new interface (2026-12-17, owner: "in the orbit i cant chose a floor or highlight it"): pointing lights a
          floor as before and a click (a finger: a second tap on the lit floor) takes the interface into its plan (ui.js). */
       if (NEW_UI) {
-        if (REST && !openingOver) return;
+        if (!openingOver) return;
         const go = (lv) => window.dispatchEvent(new CustomEvent('orbit-floor', { detail: lv }));
         if (event.pointerType !== 'mouse') { if (level !== null && level === hoverLevel) go(level); else setHover(level); }
         else if (level !== null) go(level);
@@ -788,8 +361,6 @@
       if (level !== null) enterFloor(level);
       return;
     }
-    /* The coast carries on; the wait before the slow turn starts when it ends (see loop). */
-    if (!turn.on) resumeAt = performance.now() + RESUME_MS;
   };
   view.addEventListener('pointerup', endDrag);
   view.addEventListener('pointercancel', endDrag);
@@ -805,7 +376,7 @@
   const nearestFlight = (level) => {
     const list = flightsOf(level);
     if (!list.length) return null;
-    const now = filmTimeNow();
+    const now = restTime();
     const D = duration();
     let best = null;
     list.forEach((item) => {
@@ -827,37 +398,53 @@
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
   /* A flight is ready once the whole of it can play through without waiting (they are 2 to 3 MB). */
   let flightLoading = null;
+  let flightWant = null;
   const loadFlight = (src) => {
     const b = flightVideo.buffered;
     if (flightVideo.dataset.src === src && flightVideo.readyState >= 2 && (flightVideo.readyState >= 4 || (b.length && b.end(b.length - 1) >= flightVideo.duration - 0.05))) return Promise.resolve(true);
     if (flightLoading && flightLoading.src === src) return flightLoading.promise;
-    flightVideo.dataset.src = src;
+    flightWant = src;
     const promise = new Promise((done) => {
       const ok = () => { off(); done(true); };
       const bad = () => { off(); done(false); };
       const off = () => { flightVideo.removeEventListener('canplaythrough', ok); flightVideo.removeEventListener('error', bad); if (flightLoading && flightLoading.src === src) flightLoading = null; };
       flightVideo.addEventListener('canplaythrough', ok);
       flightVideo.addEventListener('error', bad);
-      flightVideo.src = filmUrls.get(src) || src;
-      flightVideo.load();
+      const put = () => { if (flightWant !== src) { bad(); return; } flightVideo.dataset.src = src; flightVideo.src = filmUrls.get(src) || src; flightVideo.load(); };
+      /* already on its way: waited for, not fetched a second time */
+      if (filmJobs.has(src)) filmJobs.get(src).then(put); else put();
     });
     flightLoading = { src, promise };
     return promise;
   };
-  /* Readied only once the pointer has rested on the floor for 350 ms (2026-12-13, owner: "the orbit is lagging now"): with
-     the pointer still over the turning house the floor under it changes every second or so, and each change loaded
-     another 1600 x 900 flight film (12 in 9 s measured, with stalls up to 335 ms). */
+  /* The floor's film put in the player before the click (owner 12-22: "it pauses before moving"): at once on a finger's
+     first tap, and once a mouse has rested on the floor for 150 ms. */
   let preloadTimer = 0;
   function preloadFlight(level) {
     clearTimeout(preloadTimer);
     preloadTimer = setTimeout(() => {
-      if (busy || mode !== 'building' || hoverLevel !== level) return;
+      if (busy || mode !== 'building' || !openingOver || !flightBox.hidden) return;
       const near = nearestFlight(level);
-      /* At the rest view the flight player IS the picture on screen (the opening's last frame): only fetch. */
-      if (near && restOnFlight) keepFilms([inFilm(near.item)]);
-      else if (near && flightVideo.dataset.src !== inFilm(near.item)) loadFlight(inFilm(near.item));
-    }, 350);
+      if (near && flightVideo.dataset.src !== inFilm(near.item)) loadFlight(inFilm(near.item));
+    }, window.SiteTouch && SiteTouch.touch ? 0 : 150);
   }
+  /* The floors' films fetched as soon as the house is on screen, before anything else: the way in to each floor, then the
+     ways out; the ground floor's stands ready in the player. */
+  const readyFloors = async () => {
+    await fetchFloors()[0];
+    if (hoverLevel === null) preloadFlight(0);
+  };
+  /* Their fetching starts at Start already, while the opening (in memory by then) plays: the line is free. */
+  let floorFetch = null;
+  const fetchFloors = () => {
+    if (floorFetch) return floorFetch;
+    const all = Object.values((flights && flights.levels) || {}).flat();
+    if (fromFile || !all.length) return [Promise.resolve()];
+    const first = keepFilm(inFilm(all[0]));
+    floorFetch = [first, first.then(() => keepFilms([...all.slice(1).map(inFilm), ...all.map(outFilm)]))];
+    return floorFetch;
+  };
+  window.addEventListener('site-start', () => fetchFloors(), { once: true });
   /* Placed by a transform on the graphics card (no layout each frame). */
   /* A film laid on a place { x, y, w, h, rot }: scaled to it, turned about its centre (the upright plan card). */
   const filmTransform = (at, w, h) => (at.rot
@@ -865,12 +452,13 @@
     : `translate(${at.x}px, ${at.y}px) scale(${at.w / w}, ${at.h / h})`);
   /* Upright films (owner 12-20: orbit <-> floor rendered for a phone held upright, made on the laptop): optional per
      flight in flights.json, "inTall" / "outTall" (and "outFastTall"), sized flights.tall { width, height }, used only on
-     a phone held upright whose plan card shows the plan turned upright. Their contract: the first frame of an in-film
+     a phone held upright whose plan card shows the plan turned upright (before the first card, taken as so: the film asked
+     for ahead of the tap was the wide one, and the upright one only came at the tap, a pause, 2026-12-22). Their contract: the first frame of an in-film
      (last of an out-film) is the rest/orbit view framed for the tall screen (laid as a cover of the screen), and the
      last frame (first of an out-film) is the floor's plan picture turned a quarter the way the card turns it, filling
      the frame (laid on the card's plan, no turn needed). */
   const useTall = () => !!(flights && flights.tall && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })()
-    && !!planView && Math.abs(Math.sin(planView.rot || 0)) > 0.5;
+    && (!planView || Math.abs(Math.sin(planView.rot || 0)) > 0.5);
   /* An upright out-film is a reversed copy of its in-film (made from it, all frames moving): outTallFrames if given, else
      inTallFrames, else the wide in-film's count. */
   const tallMoveFrames = (item) => item.outTallFrames || item.inTallFrames || item.inFrames;
@@ -900,9 +488,6 @@
   let tallRestOn = false;
   const tallRestPlace = () => coverPlace(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
   const tallRestCam = () => (tallRestOn ? { ...flights.tall.restCamera, aspect: (flights.tall.restWidth || 900) / (flights.tall.restHeight || 1600), full: [flights.tall.restWidth || 900, flights.tall.restHeight || 1600] } : null);
-  /* the orbit film's time on the same angle (restCamera.orbitTime): the orbit waits there under the still, so a drag
-     turns the house on from the very view on screen */
-  const tallRestTime = () => (flights && flights.tall && flights.tall.restCamera && flights.tall.restCamera.orbitTime) || null;
   const placeTallRest = () => {
     if (!tallRestImg) return;
     const at = tallRestPlace();
@@ -930,10 +515,12 @@
   const toTallRest = (ms) => {
     if (!tallScreen()) return;
     setTallRest(true);
-    if (tallRestTime() != null) holdAt(tallRestTime());
     if (!flightBox.hidden) fadeOffFlight(ms);
   };
-  addEventListener('resize', () => { if (tallRestOn && !tallScreen()) setTallRest(false); else placeTallRest(); });
+  addEventListener('resize', () => { if (tallRestOn && !tallScreen()) setTallRest(false); else placeTallRest();
+    /* the phone turned upright at the house */
+    if (!tallRestOn && mode === 'building' && openingOver && !busy && tallScreen()) toTallRest(0);
+  });
   /* THE FLIGHT'S SLIDE (2026-12-22, owner's iPhone recording: "This jitters abit"): the film's place on the screen was
      written from each frame's callback, and an iPhone skips some of those, so while the film itself showed a new picture
      every frame its place stood still for one frame and then moved two at once. The whole slide is now handed to the
@@ -969,7 +556,7 @@
   /* No quiet loading (stop pictures readied for a plan) while a flight or floor switch plays (2026-12-10, smoothness). */
   const holdQuiet = (on) => { if (window.Walkthrough) Walkthrough.hold = on; };
   const playFlight = (src, opts) => { holdQuiet(true); return playFlightNow(src, opts).finally(() => holdQuiet(false)); };
-  const playFlightNow = (src, { moveFrames = 1, toPlan, rate = 1, onFirst, from: fromAt, to: toAt, fill = true, dissolve = 0, startAt = 0 }) => new Promise(async (done) => {
+  const playFlightNow = (src, { moveFrames = 1, toPlan, rate = 1, onFirst, from: fromAt, to: toAt, onNear, fill = true, dissolve = 0, startAt = 0 }) => new Promise(async (done) => {
     const token = (flightToken += 1);
     const loaded = await loadFlight(src);
     if (!loaded || token !== flightToken) { done(false); return; }
@@ -1008,6 +595,7 @@
       /* how far the flight has come, for the interface to bring its plan screen in (or take it away) with the film
          (owner 12-20: "i dont like how the ui behaves in the orbit goes to floor and viceverca") */
       window.SiteFlight = { toPlan: !!toPlan, t };
+      if (onNear && t > 0.97) { onNear(); onNear = null; }
       if (fill) setPlanFill(null, toPlan ? clamp((t - 0.6) / 0.4, 0, 1) : clamp(1 - t / 0.4, 0, 1));
       if (first) {
         first = false;
@@ -1022,7 +610,8 @@
     flightVideo.onended = () => { flightVideo.onended = null; window.SiteFlight = null; if (token === flightToken) placeFlight(to()); done(token === flightToken); };
     flightVideo.play().catch(() => { window.SiteFlight = null; done(false); });
   });
-  const PEEK_OUT = 0.6;
+  /* The upright films run 1.5 times as long (owner 12-22: "make the move slower"). */
+  const peekSeconds = (src) => (isTall(src) ? 0.9 : 0.6);
   const flightRunning = () => !flightVideo.paused;
   const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; flightVideo.pause(); flightVideo.onended = null; };
 
@@ -1110,29 +699,12 @@
     flightVideo.style.visibility = '';
   };
 
-  /* Round the orbit, the short way, to the one angle every floor's flight starts from (2026-12-04, owner: "make the
-     transition to the floor a two movment thing", "make it one angle"). The quick first turn (owner: "the first of the
-     two movements should be fast"): about half a second (0.45 s for a few degrees, 0.7 s for half the way round), eased
-     in and out, the film scrubbed along the way as the scrub bar moves it. */
-  const glideMs = (by) => 450 + 250 * Math.min(1, Math.abs(by / duration()) * 2);
-  const glideTo = (by) => new Promise((done) => {
-    turn.on = false;
-    scrubLast = null;
-    const degrees = Math.abs(by / duration()) * 360;
-    if (degrees < 0.05) { holdAt(wrapTime(shownTime + by)).then(done); return; }
-    pauseFilms();
-    if (dragReady) fast = true;
-    gliding = { from: shownTime, to: wrapTime(shownTime + by), by, start: performance.now(), ms: glideMs(by), done };
-  });
-
   /* ---------- Into a floor's plan from the orbit (tour.js enterFloor) ---------- */
   const IN_DISSOLVE_MS = 260;
-  /* Where the way-out flights land against the orbit film (2026-12-09, owner: the house jumped going back to the orbit):
-     measured, the last frame of out-0-00, out-1-00 and out-2-00 shows the house 1.5 px left of and 5.5 px below where the
-     orbit film has it on the frame the hand-over shows (film pixels, 1600 x 900; the same time, the same size; the live
-     orbit's centring slide was still easing in when they were filmed). So the flight's picture lands that much the other
-     way, and its last frame and the orbit frame after it line up exactly. */
-  const OUT_LAND_SHIFT = [1.5, -5.5];
+  /* Where the way-out flights land against the rest still: measured (2026-12-22), the last frame of out-0-00, out-1-00 and
+     out-2-00 shows the house 7 px right of and 4 px below where the still has it (film pixels, 1600 x 900, the same size).
+     So the flight's picture lands that much the other way, and the two line up. */
+  const OUT_LAND_SHIFT = [-7, -4];
   const outLanding = () => {
     const at = orbitPlace();
     const s = at.w / (flights.width || 1600);
@@ -1144,36 +716,20 @@
     view.style.opacity = String(to);
     fade.cancel();
   };
-  /* Upright phones: the turn to the front melts into the front still over its last part (2026-12-22, owner: "the reverse is
-     always smoother find out why"): an iPhone draws the turning 3D house only ~20 times a second, which showed most as the
-     turn slowed down. The film then starts from the still, which is its own first picture. */
-  const glideToFront = async (by) => {
-    const ms = glideMs(by);
-    const melt = Math.round(ms * 0.4);
-    const turned = glideTo(by);
-    if (tallRestImg) await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, ms * 0.6))]);
-    await new Promise((ok) => setTimeout(ok, Math.max(0, gliding ? gliding.start + ms * 0.6 - performance.now() : 0)));
-    setTallRest(true, melt);
-    await Promise.all([turned, new Promise((ok) => setTimeout(ok, melt))]);
-  };
   async function enterFloor(level) {
     if (busy || mode !== 'building') return;
     const f = plans.floors.find((item) => item.level === level);
     if (!f) return;
     busy = true;
-    await leaveRest();
     syncOrbitButton();
     setHover(null);
     drag = null;
-    pending = 0;
     const near = nearestFlight(level);
-    await Promise.all([planImage(f), near && loadFlight(inFilm(near.item))]);
+    /* only the film is waited for; the plan's picture has the length of the film to come in */
+    const picture = planImage(f);
+    if (near) await loadFlight(inFilm(near.item)); else await picture;
     const tallIn = !!near && isTall(inFilm(near.item));
     if (near) {
-      /* an upright film starts on the front view (the still's angle): the orbit glides there instead, unless the still
-         is up already */
-      if (tallIn && tallRestTime() != null) { if (!tallRestOn && orbitLive && !restOnFlight) { let by = (((tallRestTime() - filmTimeNow()) % duration()) + duration()) % duration(); if (by > duration() / 2) by -= duration(); await glideToFront(by); } }
-      else if (!REST || (orbitLive && !restOnFlight)) await glideTo(near.by);
       /* The lit floor off at once as the flight starts (no live glow drawn under the film). */
       glows.fill(0);
       glowTargets.fill(0);
@@ -1186,7 +742,7 @@
       tallRect = near.item.tallPlanRect || null;
       const goingTall = tallIn;
       /* Off the still a short blend is enough: a long one laid the moving film over the standing house, a double picture. */
-      const dissolve = goingTall && tallRestOn ? 120 : goingTall && tallRestTime() == null ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS;
+      const dissolve = goingTall && tallRestOn ? 120 : goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS;
       const ok = await playFlight(inFilm(near.item), {
         moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
@@ -1194,8 +750,6 @@
         dissolve,
         onFirst: () => {
           setMode('moving');
-          /* the 3D house draws nothing more under the film (it redrew itself at full size as the film set off) */
-          orbitRenderer.suspend();
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
           setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, dissolve + 40);
@@ -1206,6 +760,7 @@
         /* The film's last frame melts into the plan picture (they differ in light and colour: a straight cut blinked,
            2026-12-22), as a floor switch's does. */
         view.style.opacity = '0';
+        await picture;
         openPlan(f);
         await frame();
         await frame();
@@ -1221,24 +776,20 @@
     }
     /* No film for this angle (yet): the live veil instead. */
     entered = null;
-    await fadeThrough(async () => { pauseFilms(); openPlan(f); });
+    await fadeThrough(async () => { openPlan(f); });
     busy = false;
     syncOrbitButton();
   }
 
-  /* While a plan is open, the way back out is made ready: its flight loaded and on its first frame, and the hidden orbit
-     film on the frame that flight ends on, so leaving starts at once with nothing to wait for. */
+  /* While a plan is open, the way back out is made ready: its flight loaded and on its first frame. */
   const readyWayOut = (item) => {
     if (!item || !item.out) return;
-    holdAt(useTall() && item.outTall && tallRestTime() != null ? tallRestTime() : item.endTime);
     loadFlight(outFilm(item));
   };
-  /* Back in the orbit: the lit floor and the tip as they are, the turn picking up as the live orbit does (startOrbit). */
-  const backInOrbit = (pace) => {
+  /* Back at the house. */
+  const backAtHouse = () => {
     setMode('building');
     drawGlow();
-    speed = pace;
-    resumeAt = 0;
   };
 
   /* ---------- Out of a plan to the orbit (tour.js exitFloor): the flight back from the angle it came in by, else from the
@@ -1251,7 +802,7 @@
     if (live && live.canvas) live.canvas.style.clipPath = '';
     anim.onfinish = () => { flightBox.style.clipPath = ''; anim.cancel(); };
   };
-  async function exitFloor(rate = 1, startAt = 0) {
+  async function exitFloor(rate = 1, startAt = 0, peeked = false) {
     if (busy || mode !== 'floor') return;
     busy = true;
     const level = planFloor.level;
@@ -1259,8 +810,6 @@
     const item = entered && entered.level === level ? entered.k : list.find((x) => x.start === 0) || list[0];
     closeRoomCard();
     if (item && item.out) {
-      /* The orbit waits, hidden, on the frame the flight ends on (put there when the plan opened). */
-      const holding = holdAt(useTall() && item.outTall && tallRestTime() != null ? tallRestTime() : item.endTime);
       /* Hurried (the Orbit button, 1 / ORBIT_HURRY of the time): its own 60 fps copy, made of the frames a 60 Hz screen
          would show at that pace (tools\make-hurried.py), played at normal speed (2026-12-10, owner: the way out "drops
          frames": the 60 fps film played 1.67 times as fast showed about 3 of every 5 frames, unevenly). */
@@ -1273,8 +822,10 @@
         moveFrames: tallOut && !hurried ? Math.max(1, tallMoveFrames(item)) : Math.max(1, hurried ? ((item.outFrames - 60) * (item.outFastFrames - 1)) / (item.outFrames - 1) : item.outFrames - 60),
         toPlan: false,
         to: outLanding(),
+        /* the house still under the film's last moments, so the few pixels its landing is shifted by show the house */
+        onNear: () => { if (!tallOut) frameBox.style.visibility = 'visible'; },
         rate: hurried ? 1 : rate,
-        startAt: hurried ? 0 : startAt,
+        startAt: hurried ? 0 : peeked ? startAt * peekSeconds(outFilm(item)) : startAt,
         onFirst: () => {
           setMode('moving');
           /* The film opens out of the card to the whole screen as it flies (it played inside the card, with the card's
@@ -1285,14 +836,13 @@
           /* the plan melts into the film under it instead of cutting to it (2026-12-22) */
           if (liveOk) live.hidePlan();
           fadeView(1, 0, 240).then(() => { if (mode !== 'floor') clearPlan(); view.style.opacity = ''; });
-          window.Sound && Sound.play('out', { seconds: hurried ? 0.9 : 1.4 });
+          window.Sound && Sound.play('out', { seconds: hurried ? 0.9 : tallOut ? 2.1 : 1.4 });
         },
       });
       if (ok) {
-        await holding;
         planFloor = null;
         entered = null;
-        backInOrbit(clamp((item.endSpeed || 0) / (item.fullSpeed || 1), 0, 1));
+        backAtHouse();
         await frame();
         /* an upright film ends square on to the front, the orbit is on the rest view's angle: faded off, longer */
         if (tallOut && tallScreen()) {
@@ -1303,46 +853,18 @@
           await frame();
           await frame();
           await fadeOffFlight(200);
-        } else if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
+        } else fadeOffFlight(tallOut ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS);
+        frameBox.style.visibility = '';
         setPlanFill(null, 0);
         busy = false;
         syncOrbitButton();
+        setTimeout(() => { if (hoverLevel === null) preloadFlight(0); }, TALL_DISSOLVE_MS + 100);
         return;
       }
       hideFlight();
     }
     busy = false;
-    await fadeThrough(async () => { clearPlan(); planFloor = null; entered = null; setPlanFill(null, 0); backInOrbit(0); });
-  }
-
-  /* ---------- The opening (walk.js startOpening): the drop from the sky to the street, a hold, the lift into the orbit,
-     filmed whole (flights\opening.mp4), with the live site's Skip to the house. It hands over to the orbit film on the
-     frame it ends on, at full speed; skipped, the orbit starts from the lift's end, still, and picks up. ---------- */
-  async function playOpening(onFirst) {
-    const o = flights && flights.opening;
-    if (!o || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-    busy = true;
-    syncOrbitButton();
-    const holding = holdAt(o.endTime);
-    const skip = $('flight-skip');
-    let skipped = false;
-    const played = playFlight(o.file, { from: orbitPlace, to: orbitPlace, fill: false, onFirst: () => { onFirst(); skip.textContent = 'Skip to the house'; skip.hidden = false; window.dispatchEvent(new CustomEvent('site-opening')); } });
-    const skipping = new Promise((done) => { skip.onclick = () => { skipped = true; done(true); }; });
-    const ok = await Promise.race([played, skipping]);
-    skip.hidden = true;
-    skip.onclick = null;
-    window.SiteOpeningSkipped = skipped;
-    if (!ok && !skipped) { hideFlight(); busy = false; syncOrbitButton(); return false; }
-    await holding;
-    /* No turn picks up now (AUTO_TURN), so a skip rests on the same frame as the end. */
-    if (skipped) await holdAt(o.endTime);
-    speed = skipped ? 0 : clamp((o.endSpeed || 0) / (o.fullSpeed || 1), 0, 1);
-    await frame();
-    hideFlight();
-    resumeAt = 0;
-    busy = false;
-    syncOrbitButton();
-    return true;
+    await fadeThrough(async () => { clearPlan(); planFloor = null; entered = null; setPlanFill(null, 0); backAtHouse(); });
   }
 
   /* ---------- The opening in two halves for the new interface (owner's PDF, board 2): the descent plays to the street,
@@ -1350,29 +872,16 @@
      tour button plays the rest (the rise to the orbit), which hands over to the orbit film as playOpening does. ---------- */
   const FACADE_TIME = 390 / 60;
   const opening = { held: false, rising: false, done: false };
-  let restOnFlight = false;
-  /* Leaving the rest view for something that needs the orbit film (the floor films start from its frame): wait for it,
-     then swap the opening's last frame for the same frame of the orbit film. */
-  /* From the rest still to the orbit film under it (a drag, or the auto turn): the still fades off over a quarter second
-     rather than cutting, so the change of film does not blink (owner 12-18). */
-  const leaveRestStill = () => {
-    restOnFlight = false;
-    if (flights && flights.opening && !tallRestOn) shownTime = flights.opening.endTime;
-    const token = flightToken;
-    const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
-    fade.onfinish = () => { fade.cancel(); if (token === flightToken && !restOnFlight) hideFlight(); };
+  /* The opening's last frame gives way to the same picture as a still, once that is decoded; the player is then free for
+     the floors' films (it used to hold the opening's frame until a floor was picked). */
+  const settleHouse = async (ms) => {
+    if (tallScreen()) { toTallRest(ms); if (ms) setTimeout(readyFloors, ms + 50); else readyFloors(); return; }
+    await Promise.race([houseStill.decode().catch(() => {}), wait(1500)]);
+    await frame();
+    await frame();
+    hideFlight();
+    readyFloors();
   };
-  const leaveRest = async () => {
-    if (!restOnFlight) return;
-    if (!REST && window.SiteOrbitReady) await window.SiteOrbitReady;
-    restOnFlight = false;
-    const o = flights && flights.opening;
-    if (o && !REST) await holdAt(o.endTime);
-    if (splat) await fadeOffFlight(); else hideFlight();
-  };
-  /* GAUSSIAN SPLAT ORBIT: a film's last frame and the splat's frame on the same angle line up exactly but their light
-     differs slightly (the splat's lighting is a reconstruction, docs/SPLAT-ORBIT.md), so where a film hands over to the
-     splat it fades off over the same quarter second as the rest still does, instead of cutting. */
   const fadeOffFlight = (ms = 260) => new Promise((done) => {
     const token = flightToken;
     const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
@@ -1406,7 +915,6 @@
     const o = flights && flights.opening;
     if (!o) return false;
     busy = true;
-    holdAt(o.endTime);
     const ok = await loadFlight(o.file);
     if (!ok) { busy = false; return false; }
     holdQuiet(true);
@@ -1466,12 +974,10 @@
   }
   /* The rise from the street to the orbit's view; the orbit film takes over on the frame it ends on. */
   async function openingRise() {
-    if (!REST && window.SiteOrbitReady) await window.SiteOrbitReady;
     const o = flights && flights.opening;
     if (!o || !opening.held) return false;
     opening.held = false;
     opening.rising = true;
-    const holding = holdAt(o.endTime);
     await new Promise((finish) => {
       let over = false;
       let watch = 0;
@@ -1507,16 +1013,13 @@
       const p = flightVideo.play();
       if (p && p.catch) p.catch(refused);
     });
-    if (!REST) await holding;
     opening.rising = false;
     opening.done = true;
-    /* The rest view stays on the opening's last frame (REST): the quiet loading (every room, walkthrough.js keepAll) is let
+    /* The rest view stays on the opening's last frame: the quiet loading (every room, walkthrough.js keepAll) is let
        go here, not at hideFlight, which never comes (owner 12-18: "the transitions still load, they didn't before"). */
     holdQuiet(false);
-    speed = 0;
     await frame();
-    if (REST) { restOnFlight = true; shownTime = o.endTime; toTallRest(700); } else hideFlight();
-    resumeAt = performance.now() + RESUME_MS;
+    await settleHouse(700);
     busy = false;
     openingOver = true;
     syncOrbitButton();
@@ -1524,31 +1027,16 @@
   }
   /* Straight to the orbit's view (a returning visitor going on from where they were). */
   async function openingSkip() {
-    if (!REST && window.SiteOrbitReady) await window.SiteOrbitReady;
     const o = flights && flights.opening;
     opening.held = false;
     opening.rising = false;
     opening.done = true;
-    /* The rest view stays on the opening's last frame (REST): the quiet loading (every room, walkthrough.js keepAll) is let
+    /* The rest view stays on the opening's last frame: the quiet loading (every room, walkthrough.js keepAll) is let
        go here, not at hideFlight, which never comes (owner 12-18: "the transitions still load, they didn't before"). */
     holdQuiet(false);
-    if (REST && o) {
-      /* The rest view is the opening film's last frame. */
-      busy = true;
-      if (await loadFlight(o.file)) {
-        flightVideo.pause();
-        await seekFlight(Math.max(0, o.frames / 60 - 0.5 / 60));
-        placeOpening();
-        flightBox.hidden = false;
-        flightBox.style.opacity = '1';
-      }
-      restOnFlight = true;
-      shownTime = o.endTime;
-      toTallRest(0);
-    } else {
-      if (o) await holdAt(o.endTime);
-      hideFlight();
-    }
+    busy = true;
+    flightVideo.pause();
+    await settleHouse(0);
     busy = false;
     openingOver = true;
     syncOrbitButton();
@@ -2222,7 +1710,6 @@
     const fromOrbit = mode === 'building';
     window.Sound && Sound.play('enter');
     await fadeThrough(async () => {
-      video.pause();
       setHover(null);
       closeRoomCard();
       closeStill();
@@ -2256,7 +1743,7 @@
     window.Sound && Sound.play('leave');
     await fadeThrough(async () => {
       leaveTour();
-      backInOrbit(0);
+      backAtHouse();
     });
     busy = false;
     syncOrbitButton();
@@ -2399,8 +1886,7 @@
        players (readySwitches) load them once. */
     keepFilms([...Object.values(flights.levels || {}).flat().flatMap((item) => [item.in, item.out, item.outFast])])
       .then(() => (window.Walkthrough && Walkthrough.keepAll ? Walkthrough.keepAll() : null))
-      .catch(() => {})
-      .then(() => wantOrbit());
+      .catch(() => {});
     readySwitches();
   };
   /* What the guided tour (guide.js, 2026-12-11) and the new interface (ui.js, 2026-12-17) drive. */
@@ -2411,7 +1897,7 @@
     get hoverLevel() { return hoverLevel; },
     /* Pinch to leave (2026-12-17, owner: "give an indication that if i keep pinching it will leave the house, just like
        Instagram's pull to refresh ... use the first bit of the animation out of the house"): k 0..1 shows the way-out
-       film's first PEEK_OUT seconds, still, following the fingers; leave(k) carries the film on from there. */
+       film's first moments, still, following the fingers; leave(k) carries the film on from there. */
     peekOut(k) {
       if (mode !== 'floor' || busy || !planFloor) return;
       const level = planFloor.level;
@@ -2422,7 +1908,7 @@
       loadFlight(outFilm(item)).then((ok) => {
         if (!ok || mode !== 'floor' || busy) return;
         const fps = flights.fps || 60;
-        const time = k * PEEK_OUT;
+        const time = k * peekSeconds(outFilm(item));
         flightVideo.pause();
         if (Math.abs(flightVideo.currentTime - time) > 0.004) flightVideo.currentTime = time;
         const t = smoother(clamp((time * fps) / Math.max(1, isTall(flightVideo.dataset.src) ? tallMoveFrames(item) : item.outFrames - 60), 0, 1));
@@ -2431,7 +1917,7 @@
         flightBox.hidden = false;
       });
     },
-    leaveFrom(k) { return exitFloor(1, clamp(k, 0, 1) * PEEK_OUT); },
+    leaveFrom(k) { return exitFloor(1, clamp(k, 0, 1), true); },
     enterTour: (key, end) => enterTourAt(key, end),
     planFromStop,
     goToOrbit,
@@ -2439,9 +1925,6 @@
     closeStill,
     unlockFilms,
     keepRest,
-    /* Back at the house after a floor: the orbit film held on the rest view's frame (until the floor films are re-made
-       to end there themselves). */
-    holdRest: () => { if (tallRestOn && tallRestTime() != null) return holdAt(tallRestTime()); if (REST && orbitLive && !restOnFlight) return Promise.resolve(); if (REST) { shownTime = flights && flights.opening ? flights.opening.endTime : 0; return Promise.resolve(); } if (restOnFlight || !flights || !flights.opening) return Promise.resolve(); shownTime = flights.opening.endTime; return holdAt(flights.opening.endTime); },
     opening: {
       toFacade: openingToFacade,
       rise: openingRise,
@@ -2451,27 +1934,6 @@
       get done() { return opening.done; },
       get progress() { return opening.progress || 0; },
       pause(on) { if (opening.rising) { if (on) flightVideo.pause(); else flightVideo.play().catch(() => {}); } },
-    },
-    orbitTour: {
-      start(rate = 1.5) {
-        if (!orbit) return;
-        orbitTour.on = true;
-        orbitTour.paused = false;
-        orbitTour.rate = rate;
-        orbitTour.from = shownTime;
-        orbitTour.to = 0;
-        orbitTour.last = null;
-        orbitTour.progress = 0;
-        resumeAt = 0;
-      },
-      pause(on) { if (!orbitTour.on) return; orbitTour.paused = !!on; orbitTour.last = null; if (on) pauseFilms(); },
-      stop() { orbitTour.on = false; orbitTour.paused = false; pauseFilms(); },
-      /* Reduced motion: still views round the house instead of the turn (a seek to each angle). */
-      showAngle: (t) => holdAt(wrapTime(t)),
-      get on() { return orbitTour.on; },
-      get paused() { return orbitTour.paused; },
-      get progress() { return orbitTour.progress; },
-      get seconds() { return orbit ? duration() : 54; },
     },
     /* The plan inside the interface's card: { box: {x, y, w, h, r}, bounds, zoom, panX, panY, mix } or null. */
     setPlanView(v) {
@@ -2501,7 +1963,6 @@
     planImageSize: () => (plans ? { w: plans.width, h: plans.height } : { w: 1600, h: 900 }),
     get plans() { return plans; },
     get tour() { return tour; },
-    get orbitTime() { return shownTime; },
     levelOfStop: (key) => levelOfStop(key),
     get mode() { return mode; },
     get busy() { return busy; },
@@ -2512,9 +1973,9 @@
     lightFloors(levels) { if (hoverLevel !== null) return; glowTargets.fill(0); (levels || []).forEach((level) => { glowTargets[level] = 1; }); },
     /* Where a floor's front corner is on screen (the hover tip's dot), for the guide's floor names; null off the orbit. */
     floorSpot(level) {
-      if (!orbit || mode !== 'building' || gliding || busy) return null;
-      let spot = liveOk ? live.tipOf(level, filmTimeNow()) : null;
-      if (!spot && orbit.tips && orbit.tips.length) { const n = orbit.tips.length; const sample = orbit.tips[Math.round((filmTimeNow() / duration()) * n) % n]; spot = sample && sample[level]; }
+      if (!orbit || mode !== 'building' || busy) return null;
+      let spot = liveOk ? live.tipOf(level, restTime()) : null;
+      if (!spot && orbit.tips && orbit.tips.length) { const n = orbit.tips.length; const sample = orbit.tips[Math.round((restTime() / duration()) * n) % n]; spot = sample && sample[level]; }
       if (!spot) return null;
       const at = orbitPlace();
       const box = stageBox();
@@ -2572,9 +2033,9 @@
   });
   const onResize = () => {
     sizeView();
-    orbitRenderer.resize();
+    placeHouse();
     if (mode === 'building') { drawGlow(); placeTip(); } else { drawPlan(); if (mode === 'floor' && liveOk && !NEW_UI) { live.showPlan(planFloor.level, planPlace()); mistWanted = true; } else if (NEW_UI) showMist(); }
-    if (opening.held || opening.rising || restOnFlight) placeOpening();
+    if (opening.held || opening.rising) placeOpening();
   };
   window.addEventListener('resize', onResize);
   /* Phones (2026-12-15, owner's iPhone screenshots: the orbit film filled only the bottom-left of the screen while the
@@ -2677,49 +2138,12 @@
     catch { getSelection().selectAllChildren($('visit-summary')); }
   });
 
-  /* ---------- Start: the whole orbit film and its reverse fetched before the orbit shows (owner: "Load that video when
-     the site starts, fully"), with the live site's model for the lit floors and the rooms' mist, the loading bar showing
-     how much of all of it is in ---------- */
+  /* ---------- Start: the opening film, then the live site's model for the lit floors, with the loading bar showing how much
+     of it is in ---------- */
   /* A film too big for the web host (GitHub Pages takes files up to 100 MB) goes up in pieces: <film>.parts holds how
      many, <film>.part1, .part2 ... are its bytes in order. When the whole film is not there, the pieces are fetched
      together and joined back into the same film. */
-  /* calm (the orbit films behind the rest view, owner 12-18: "selecting the floor worked for a moment then stopped"): the
-     pieces come one after another on one connection, and reading stops while calm() says so (the visitor is inside),
-     so a floor or a room never waits behind 162 MB. */
-  const fetchWhole = async (url, onBytes, calm = null) => {
-    if (calm) {
-      const hold = async () => { while (calm()) await wait(300); };
-      await hold();
-      let first = await fetch(url);
-      let urls = [url];
-      if (!first.ok) {
-        const count = await fetch(`${url}.parts`).then((r) => (r.ok ? r.text() : '0')).then((t) => parseInt(t, 10) || 0);
-        if (!count) throw new Error(`${url}: ${first.status}`);
-        urls = Array.from({ length: count }, (_, i) => `${url}.part${i + 1}`);
-        first = null;
-      }
-      const sizes = urls.map(() => 0);
-      const pieces = [];
-      let got = 0;
-      for (let i = 0; i < urls.length; i += 1) {
-        await hold();
-        const response = first || await fetch(urls[i]);
-        first = null;
-        if (!response.ok) throw new Error(`${url}: a piece is missing`);
-        sizes[i] = Number(response.headers.get('Content-Length')) || 0;
-        const guess = sizes[i] * urls.length;
-        const reader = response.body.getReader();
-        for (;;) {
-          if (calm()) await hold();
-          const { done, value } = await reader.read();
-          if (done) break;
-          pieces.push(value);
-          got += value.length;
-          onBytes(got, Math.max(guess, got));
-        }
-      }
-      return URL.createObjectURL(new Blob(pieces, { type: 'video/mp4' }));
-    }
+  const fetchWhole = async (url, onBytes) => {
     let responses = [await fetch(url)];
     if (!responses[0].ok) {
       const count = await fetch(`${url}.parts`).then((r) => (r.ok ? r.text() : '0')).then((t) => parseInt(t, 10) || 0);
@@ -2742,12 +2166,6 @@
     }));
     return URL.createObjectURL(new Blob(pieces.flat(), { type: 'video/mp4' }));
   };
-  const filmReady = (film) => new Promise((done) => {
-    if (film.readyState >= 3) { done(); return; }
-    film.addEventListener('canplaythrough', done, { once: true });
-    film.addEventListener('error', done, { once: true });
-    setTimeout(done, 8000);
-  });
   (async () => {
     try {
       [orbit, plans, photos, tour, flights] = await Promise.all([loadData('orbit'), loadData('plans'), loadData('photos'), W.ready, loadData('flights')]);
@@ -2755,113 +2173,40 @@
       frameBox.after(planFill);
       setPlanFill(null, 0);
       sizeView();
-      placeVideo();
-      /* Loading (2026-12-17, owner: "takes way too long to load"): the first screen waited for both whole orbit films
-         (162 MB on a computer). Now only the opening film (8 MB; 1.5 MB on a phone) is waited for; the orbit films keep
-         loading behind the descent and the front of the house, and the 360° tour waits for them (window.SiteOrbitReady). */
+      placeHouse();
       /* PERFORMANCE PHASE 01 (owner 12-19, "Follow the new brief": Start waits only for what the first view needs): the
-         start screen's bar is the opening film (first third) then the 3D model the floor lights need; the orbit films
-         load after Start, behind the visit (SiteOrbitProgress, shown on the rest view's hint while a drag waits for them). */
-      const parts = { forward: [0, 0], model: [0, 0] };
-      const tell = (key) => (got, total) => {
-        parts[key] = [got, total];
-        if (key === 'forward' && total) { window.SiteOrbitProgress = Math.min(1, got / total); window.dispatchEvent(new CustomEvent('site-orbit-load', { detail: window.SiteOrbitProgress })); }
-        if (REST && key === 'model' && total) { window.SiteLoadProgress = Math.min(0.99, 0.3 + 0.7 * Math.min(1, got / total)); window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress })); }
+         start screen's bar is the opening film (first third) then the 3D model the floor lights need. */
+      const tellModel = (got, total) => {
+        if (!total) return;
+        window.SiteLoadProgress = Math.min(0.99, 0.3 + 0.7 * Math.min(1, got / total));
+        window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress }));
       };
       const tellOpening = (got, total) => {
         if (!total) return;
-        window.SiteLoadProgress = Math.min(1, got / total) * (REST ? 0.3 : 1);
+        window.SiteLoadProgress = Math.min(1, got / total) * 0.3;
         window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress }));
       };
-      let dragSrc = orbit.drag || 'orbit-drag.mp4';
-      /* A phone (2026-12-13, touch.js): its screen is about as wide as the 854 x 480 drag copy, so that copy is its one orbit
-         film (47 MB instead of 162 MB over mobile data); it turns, scrubs and drags on it alone. */
-      if (window.SiteTouch && SiteTouch.small) { orbit.video = dragSrc; dragSrc = null; }
       /* Phones on a slow connection (2026-12-15, owner: "reduce the loading time so that i can test it on a phone with a
-         bad connection"): a phone gets light copies made for its screen: the orbit at 640 x 360 (7 MB instead of 47 MB)
-         and every flight at 854 x 480 in flights/phone/ (6 MB instead of 31 MB); the films' frames and timing are the same. */
+         bad connection"): a phone gets light copies made for its screen: every flight at 854 x 480 in flights/phone/ (6 MB
+         instead of 31 MB); the films' frames and timing are the same. */
       if (window.SiteTouch && SiteTouch.small) {
-        orbit.video = 'orbit-phone.mp4';
         if (flights) flights = JSON.parse(JSON.stringify(flights).replace(/"flights\/(?!phone\/)/g, '"flights/phone/'));
       }
-      let startFilms;
-      const filmsGo = new Promise((go) => { startFilms = go; });
-      /* PERFORMANCE PHASE 01: the orbit is no longer downloaded whole before Start (it was 162 MB on a computer, ~75 s at
-         20 Mbps). The interaction copy (orbit-drag.mp4, 47 MB; a phone's orbit-phone.mp4, 7 MB) comes first, one piece
-         at a time, reading held while a room, a floor film or the rooms ahead are loading (orbitCalm); the house turns on
-         it alone. The sharp film (orbit.mp4, 115 MB) follows the same way later and is swapped in where it cannot be seen
-         (sharpenLater). Never both films at once. */
-      const sharpSrc = dragSrc ? orbit.video : null;
-      const firstSrc = dragSrc || orbit.video;
-      /* At the house the orbit comes first; inside, the rooms ahead do (owner 12-19, iPhone on 3G: "sometimes the orbit
-         doesn't work": it waited behind the floor films and the rooms ahead, so a drag at the rest view did nothing). */
-      const orbitCalm = () => mode !== 'building' && !!(window.Walkthrough && Walkthrough.prefetching);
-      const filmsFetch = () => fetchWhole(firstSrc, tell('forward'), orbitCalm)
-        .catch(() => (firstSrc === 'orbit-phone.mp4' ? fetchWhole('orbit-drag.mp4', tell('forward'), orbitCalm).catch(() => 'orbit-drag.mp4') : firstSrc));
-      /* GAUSSIAN SPLAT ORBIT: when asked for, tried first at the same moment the films would start; the films are fetched
-         only if it cannot be shown (null: the splat is the orbit). */
-      const startSplat = async () => {
-        if (!SPLAT_ORBIT) return false;
-        let made = null;
-        try {
-          const small = !!(window.SiteTouch && SiteTouch.small);
-          const [pc, mod, camera] = await Promise.all([
-            import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
-            import('./splat/splat-orbit.js?v=20261220sc'),
-            fetch('splat/orbit-camera.json').then((r) => { if (!r.ok) throw new Error(`orbit-camera.json ${r.status}`); return r.json(); }),
-          ]);
-          made = mod.createSplatOrbit({
-            pc,
-            container: frameBox,
-            camera,
-            splatUrl: (small && orbit.splatPhone) || orbit.splat || 'splat/orbit.sog',
-            /* Only the part of the frame inside the stage is drawn (an upright phone sees about a quarter of the 16:9
-               frame), at the screen's own resolution: up to 1920 x 1080 pixels on a computer, about 3 million on a phone
-               (an iPhone's whole screen at 3x). While the view moves the buffer may be drawn smaller if the measured
-               frame times call for it (60 fps on a computer, 30 on a phone), down to half size; it is back to full size on
-               the first still frame (docs/SPLAT-ORBIT.md). */
-            clip: () => stageBox(),
-            maxPixels: small ? 3.0e6 : 1920 * 1080,
-            motionScale: small ? 0.7 : 1,
-            /* iPhone measured (12-20): the cost is mostly per Gaussian, not per pixel; at half size it still ran 25-30
-               fps while moving, so a phone may go down to 0.35 while moving to hold 30. Still frames stay full size. */
-            minScale: small ? 0.35 : 0.5,
-            adaptive: true,
-            slowMs: small ? 40 : 22,
-            fastMs: small ? 20 : 18,
-            onPresent: onSplatFrame,
-            onError: (why) => splatFailed(made, why),
-          });
-          const ok = await made.initialize();
-          if (!ok) { made.dispose(); return false; }
-          splat = made;
-          window.SiteOrbitKind = 'splat';
-          if (orbitSuspended) splat.suspend(); else splat.activate();
-          return true;
-        } catch (error) {
-          console.warn('[orbit] the splat could not be shown; the orbit films instead:', error);
-          if (made) made.dispose();
-          return false;
-        }
-      };
-      const films = filmsGo.then(startSplat).then((ok) => (ok ? null : filmsFetch()));
       /* The opening film first, alone on the connection (owner 12-17: "there should be no change to how fast the site
-         loads"): the orbit films and the 3D model only start once it is in. */
+         loads"): the 3D model only starts once it is in. */
       const openingFile = flights && flights.opening && flights.opening.file;
       if (openingFile) {
         const url = await fetchWhole(openingFile, tellOpening).catch(() => null);
         if (url) filmUrls.set(openingFile, url);
         await loadFlight(openingFile);
       }
-      /* No orbit turn (REST): the orbit films (162 MB) are never fetched; the rest view is a still under everything. */
-      if (REST) video.poster = window.SiteTouch && SiteTouch.small ? 'ui/rest-phone.jpg' : 'ui/rest.jpg';
-      else startFilms();
+      houseStill.src = window.SiteTouch && SiteTouch.small ? 'ui/rest-phone.jpg' : 'ui/rest.jpg';
       const model = (window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
         live = got;
         if (!live) return;
         view.after(live.bandCanvas);
         view.after(live.canvas);
-        return live.load(tell('model')).then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
+        return live.load(tellModel).then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
       }).catch(() => { liveOk = false; });
       /* The floors' outlines ready on their own, for the floor lights at the rest view (not tied to the orbit film). */
       window.SiteLiveReady = model.then(async () => { if (liveOk) await live.prepare(); }).catch(() => { liveOk = false; });
@@ -2905,84 +2250,6 @@
       window.SiteReady = true;
       window.dispatchEvent(new CustomEvent('site-ready'));
       plans.floors.forEach(planImage);
-      /* REST: the orbit film starts downloading once the rooms ahead are in (keepRest -> wantOrbit) or at the first drag
-         on the house, whichever comes first. */
-      /* Started as soon as Start is pressed (the opening film is already in memory, so the intro leaves the line free),
-         or at the first drag, whichever comes first. */
-      if (REST) {
-        orbitWanted.then(startFilms);
-        if (window.SiteStarted) wantOrbit(); else window.addEventListener('site-start', () => wantOrbit(), { once: true });
-      }
-      /* The sharp orbit film (PERFORMANCE PHASE 01): fetched after the interaction copy, once nothing nearer is loading,
-         then swapped in under cover: while the visitor is inside (the orbit is behind a plan or a room), or while the
-         house stands perfectly still. From then on it is the film the house rests and turns slowly on, and the copy goes
-         back to being the drag layer (the 12-13 drag copy, unchanged). */
-      const sharpenLater = async (src, dragUrl) => {
-        await window.SiteOrbitReady.catch(() => {});
-        while (orbitCalm() || !(window.Walkthrough && Walkthrough.kept && Walkthrough.kept.done)) await wait(1000);
-        const url = await fetchWhole(src, () => {}, orbitCalm).catch(() => null);
-        if (!url) return;
-        const hidden = () => mode !== 'building' && !gliding;
-        const still = () => mode === 'building' && !busy && !gliding && !turn.on && !drag && !scrubbing && !orbitTour.on && speed === 0 && video.paused;
-        while (!(hidden() || still() || document.hidden)) await wait(400);
-        const at = shownTime;
-        switching = { sharpen: true };
-        dragVideo.src = dragUrl;
-        video.pause();
-        video.src = url;
-        await Promise.all([filmReady(video), filmReady(dragVideo)]);
-        dragReady = dragVideo.readyState >= 2;
-        if (dragReady) dragVideo.requestVideoFrameCallback(onFrame(dragVideo));
-        switching = null;
-        await holdAt(at);
-        window.SiteOrbitSharp = true;
-      };
-      /* The orbit films put up on angle `at` (time), as before the splat. */
-      const filmsUp = async (firstUrl, at) => {
-        video.src = firstUrl;
-        await filmReady(video);
-        dragReady = false;
-        if (sharpSrc) sharpenLater(sharpSrc, firstUrl);
-        await window.SiteLiveReady;
-        scrubRange.max = String(Math.round(duration() * orbit.fps) - 1);
-        await holdAt(at);
-        shownTime = video.currentTime;
-        speed = 0;
-        resumeAt = 0;
-        video.requestVideoFrameCallback(onFrame(video));
-      };
-      /* The splat lost (its GPU context gone, or any later failure): taken away, and the films fetched and put up on the
-         angle it showed; until they are in, the rest still (the films' poster) stands in the frame. */
-      splatFailed = (which, why) => {
-        console.warn('[orbit] splat stopped:', why);
-        if (!which || splat !== which) return;
-        const at = shownTime;
-        splat = null;
-        window.SiteOrbitKind = 'video';
-        which.dispose();
-        filmsFetch().then((url) => filmsUp(url, at)).catch(() => {});
-      };
-      window.SiteOrbitReady = (async () => {
-        const firstUrl = await films;
-        const restAt = tallRestOn && tallRestTime() != null ? tallRestTime() : flights && flights.opening ? flights.opening.endTime : 0;
-        if (splat) {
-          await window.SiteLiveReady;
-          scrubRange.max = String(Math.round(duration() * orbit.fps) - 1);
-          await holdAt(restAt);
-          speed = 0;
-          resumeAt = 0;
-        } else await filmsUp(firstUrl, restAt);
-        if (REST) {
-          /* Up only when the rest view shows the opening's or a way-out film's last frame (the swap is at a drag). */
-          shownTime = tallRestOn && tallRestTime() != null ? tallRestTime() : flights && flights.opening ? flights.opening.endTime : shownTime;
-          orbitLive = true;
-          window.SiteOrbitLive = true;
-        }
-        window.SiteOrbitProgress = 1;
-        window.dispatchEvent(new CustomEvent('site-orbit-load', { detail: 1 }));
-        window.dispatchEvent(new CustomEvent('site-orbit-live'));
-        return true;
-      })();
     } catch (error) {
       $('loading').querySelector('p').textContent = `Could not start: ${error.message}`;
     }

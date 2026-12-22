@@ -3,7 +3,7 @@
    pdf"). The tour starts with one choice, the guide moves the visitor from scene to scene, and the visitor can take
    control at any moment:
      board 2   the descent with no controls, the front of the house held, one button: a tour round the villa,
-     board 3   the 360 tour (pause, resume on the same path), back at the front the preview starts by itself,
+     board 3   (its 360 tour is gone: no orbit, owner 12-22) the house at rest,
      board 4   the floor's plan in a card (floor tabs, zoom, whole plan, the tour starts by itself), plan -> front door,
      board 5   the guided rooms (floor picker, details, room name, caption, progress, next | pause | previous | plan),
      board 6   pause or a drag hands the camera to the visitor; play takes it back to the guide's way, same moment,
@@ -56,9 +56,6 @@
     guided: ['ابدأ الجولة المرشدة', 'Start the guided tour'],
     restHint: ['مرّر على أي دور لتراه، واضغط لتدخله', 'Point at a floor to see it, click to go in'],
     restHintTouch: ['اضغط على دور لتراه، واضغط مرة أخرى لتدخله', 'Tap a floor to see it, tap again to go in'],
-    restHintOrbit: ['اسحب لتدوير المنزل، ومرّر على أي دور لتراه، واضغط لتدخله', 'Drag to turn the house, point at a floor to see it, click to go in'],
-    orbitLoading: ['جارٍ تحميل تدوير المنزل', 'Loading the turn'],
-    restHintOrbitTouch: ['اسحب لتدوير المنزل، واضغط على دور لتراه، ثم اضغط مرة أخرى لتدخله', 'Drag to turn the house, tap a floor to see it, tap again to go in'],
     freeNote: ['اختر غرفة لتدخلها، أو ابدأ جولة الدور', 'Pick a room to go in, or start the floor tour'],
     landFacts: [['فيلا وريف A28 في الرياض', 'Wareef A28 villa, Riyadh'], ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms, about 364 m² built'], ['مجلس، صالة عائلة وسطح بإطلالة', 'Majlis, family living and a roof terrace']],
     mute: ['بدون صوت', 'Mute'],
@@ -66,13 +63,9 @@
     lang: ['English', 'العربية'],
     full: ['ملء الشاشة', 'Full screen'],
     fullOff: ['إنهاء ملء الشاشة', 'Exit full screen'],
-    tour360: ['جولة حول الفيلا 360°', 'Tour around the villa 360°'],
     hintPause: [touch ? 'اضغط هنا لإيقاف الحركة' : 'اضغط هنا لإيقاف الحركة', touch ? 'Tap here to stop the movement' : 'Click here to stop the movement'],
-    bar360: ['360°', '360°'],
     barTurn: ['دوران', 'Turning'],
     barStill: ['متوقف', 'Stopped'],
-    previewAuto: ['المعاينة تبدأ تلقائيا', 'The preview starts by itself'],
-    previewBtn: ['معاينة الدور الأرضي', 'Preview the ground floor'],
     rising: ['ترتفع الكاميرا وينكشف الدور', 'The camera rises and the floor opens up'],
     planAuto: ['الجولة تبدأ تلقائيا', 'The tour starts by itself'],
     planTouched: ['توقف التشغيل أثناء التكبير', 'Paused while you look at the plan'],
@@ -137,7 +130,6 @@
     prevShort: ['السابق', 'Back'],
     skip: ['تخطي', 'Skip'],
     skipIntro: ['تخطي المقدمة إلى المنزل', 'Skip the intro to the house view'],
-    skipLabel: ['تخطي إلى مخطط الدور الأرضي', 'Skip to the ground floor plan'],
     goRoom: (room) => [`الذهاب إلى ${room}`, `Go to ${room}`],
     call: ['اتصال', 'Call'],
     whatsapp: ['واتساب', 'WhatsApp'],
@@ -232,11 +224,6 @@
     <div class="wx-bottom" data-el="bottom">
       <div class="wx-caption" data-el="caption" role="status" aria-live="polite" hidden></div>
       <div class="wx-progress" data-el="progress" aria-hidden="true"><i data-el="progFill"></i></div>
-      <div class="wx-bar wx-bar-orbit" data-el="barOrbit">
-        <span class="wx-bar-label" data-t="bar360" aria-hidden="true"></span>
-        <button class="wx-mid" type="button" data-el="midOrbit"></button>
-        <button class="wx-bar-label wx-skip" type="button" data-el="skipBtn"></button>
-      </div>
       <div class="wx-bar wx-bar-room" data-el="barRoom">
         <button class="wx-planbtn" type="button" data-el="planBtn">${ICON.plan}<span data-t="plan"></span></button>
         <span class="wx-sep" aria-hidden="true"></span>
@@ -248,16 +235,10 @@
         <span class="wx-sep wx-phone-only" aria-hidden="true"></span>
         <button class="wx-planbtn wx-planfull wx-phone-only" type="button" data-el="planFull">${ICON.map}<span data-t="whole"></span></button>
       </div>
-      <button class="wx-cta wx-cta-360" type="button" data-el="cta" data-t="tour360"></button>
       <div class="wx-rest" data-el="rest">
         <p class="wx-rest-hint" data-el="restHint"></p>
         <div class="wx-rest-floors" data-el="restFloors"></div>
         <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
-      </div>
-      <div class="wx-preview" data-el="preview">
-        <p data-t="previewAuto"></p>
-        <div class="wx-preview-track" aria-hidden="true"><i data-el="previewFill"></i></div>
-        <button class="wx-cta" type="button" data-el="previewBtn" data-t="previewBtn"></button>
       </div>
     </div>
     <div class="wx-hintline" data-el="hintLine"></div>
@@ -298,7 +279,6 @@
   /* ---------- Language, sound, full screen ---------- */
   const paint = () => {
     root.querySelectorAll('[data-t]').forEach((node) => { node.textContent = t(node.dataset.t); });
-    try { paintOrbitWait(); } catch (error) { /* not set up yet */ }
     if (window.__paintDevice) window.__paintDevice();
     /* a circle like the other top buttons (owner 12-18: "same size of the circle and the icon inside") */
     $.lang.textContent = ar() ? 'EN' : 'ع';
@@ -307,10 +287,8 @@
     $.lang.lang = ar() ? 'en' : 'ar';
     $.lang0.textContent = t('lang');
     $.lang0.lang = ar() ? 'en' : 'ar';
-    $.skipBtn.innerHTML = `<span>${t('skip')}</span>`;
     $.introSkip.textContent = t('skip');
     $.introSkip.setAttribute('aria-label', t('skipIntro'));
-    $.skipBtn.setAttribute('aria-label', t('skipLabel'));
     labelsLevel = -1;
     $.infoBtn.setAttribute('aria-label', t('details'));
     $.floorBtn.setAttribute('aria-label', t('floorPick'));
@@ -451,7 +429,7 @@
     planGround(name === 'plan' || name === 'rise-plan');
     if (name !== 'room') { closeMenu(); }
     if (W()) W().waysOff = name !== 'room';
-    if (name !== 'room' && name !== 'orbit') clearCaption();
+    if (name !== 'room') clearCaption();
     if (name === 'plan') { relayout(); renderFoot(); }
     paintMid();
     paintRoom();
@@ -468,7 +446,7 @@
     if (now && now !== document.body && root.contains(now) && visible(now)) return;
     if (now && now !== document.body && !root.contains(now)) return;
     const pick = {
-      facade: [$.cta], orbit: [$.midOrbit], preview: [$.previewBtn], room: [$.midRoom],
+      room: [$.midRoom],
       plan: [$.foot && $.foot.querySelector('.wx-main'), $.tabs && $.tabs.querySelector('[aria-selected="true"]')],
     }[screen] || [];
     const el = pick.find(visible);
@@ -583,19 +561,8 @@
   window.addEventListener('pagehide', () => { if (screen === 'room' && !tourEnded) remember(); });
 
   /* ---------- The control bar's middle button ---------- */
-  const orbitPaused = () => {
-    const h = H();
-    if (!h) return false;
-    if (stillsTour.on) return stillsTour.paused;
-    if (h.opening.rising) return !!openingHeld;
-    return !!(h.orbitTour.on && h.orbitTour.paused);
-  };
   const roomPaused = () => { const g = G(); return !g || !g.running || (g.paused && !g.resuming); };
   const paintMid = () => {
-    const pausedO = orbitPaused();
-    $.midOrbit.innerHTML = pausedO ? ICON.play : ICON.pause;
-    $.midOrbit.setAttribute('aria-label', pausedO ? t('play') : t('pause'));
-    $.midOrbit.classList.toggle('is-call', capTarget === $.midOrbit || (pausedO && capKind === 'paused'));
     const pausedR = roomPaused();
     $.midRoom.innerHTML = pausedR ? ICON.play : ICON.pause;
     $.midRoom.setAttribute('aria-label', pausedR ? t('play') : t('pause'));
@@ -694,20 +661,6 @@
     await h.opening.skip();
     toRest();
   });
-  /* A drag before the orbit films are in starts their download: the hint shows how far it has come. */
-  window.addEventListener('site-orbit-load', (e) => {
-    if (screen !== 'rest' || window.SiteOrbitLive || !window.SiteRest) return;
-    const p = Math.round(clamp(e.detail || 0, 0, 0.99) * 100);
-    $.restHint.textContent = ar() ? `${t('orbitLoading')} ${num(p)}٪` : `${t('orbitLoading')} ${p}%`;
-  });
-  /* A drag on the house before the orbit is in: the hint comes back with how far it has come (owner 12-19). */
-  window.addEventListener('site-orbit-wanted', () => {
-    if (screen !== 'rest' || window.SiteOrbitLive) return;
-    const p = Math.round(clamp(window.SiteOrbitProgress || 0, 0, 0.99) * 100);
-    $.restHint.textContent = ar() ? `${t('orbitLoading')} ${num(p)}٪` : `${t('orbitLoading')} ${p}%`;
-    flashHint();
-  });
-  window.addEventListener('site-orbit-live', () => { if (screen === 'rest') $.restHint.textContent = t(touch ? 'restHintOrbitTouch' : 'restHintOrbit'); });
   /* Fewer things on the rest view (owner 12-18: "too many UI elements"): the hint shows for a few seconds, then fades;
      the floors are picked on the house itself (the floor buttons stay in the page for keyboards and screen readers). */
   let hintTimer = 0;
@@ -718,7 +671,7 @@
   };
   const paintRest = () => {
     flashHint();
-    $.restHint.textContent = t(window.SiteOrbitLive ? (touch ? 'restHintOrbitTouch' : 'restHintOrbit') : (touch ? 'restHintTouch' : 'restHint'));
+    $.restHint.textContent = t(touch ? 'restHintTouch' : 'restHint');
     $.restFloors.innerHTML = '';
     [0, 1, 2].forEach((level) => {
       const b = document.createElement('button');
@@ -732,8 +685,6 @@
   const toRest = () => {
     if (screen === 'rest') return;
     paintRest();
-    const h = H();
-    if (h && h.holdRest) h.holdRest();
     setScreen('rest');
     setBar(true);
     afterFacade();
@@ -757,172 +708,29 @@
   $.guidedBtn.addEventListener('click', () => { unlockAll(); goGround(); });
   const afterFacade = () => {
     const h = H();
-    /* The rest of the house (every film and picture, ~150 MB) only once the orbit film is in: started together they
-       shared the connection and the wait for the 360° tour grew (owner 12-17: "the loading was shorter before"). */
-    const rest = () => setTimeout(() => { try { h.keepRest(); } catch (error) { /* loading later is fine */ } }, 600);
-    /* With the rest view (no orbit turn at the start) the rooms load at once; the orbit films come in behind them and
-       pause while the visitor is inside (app.js), so a room never waits for the orbit. */
-    if (window.SiteRest) rest();
-    else if (window.SiteOrbitReady) window.SiteOrbitReady.then(rest, rest); else rest();
+    setTimeout(() => { try { h.keepRest(); } catch (error) { /* loading later is fine */ } }, 600);
   };
-  /* With the rest view, Start waits for the orbit film as well (owner 12-18: "make sure I wait until it's done loading at
-     the start of the site"). No time limit, as the old site (owner 12-18, phone: "the site started loading the orbit when
-     I'm in the resting spot, didn't we agree on making it load at the start"): the two-minute limit let Start show on a
-     slow connection with the orbit still coming in behind the rest view. Only if the orbit's loading itself fails does
-     Start show without it. */
-  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs,
-     the opening film and the 3D model the floor lights use (window.SiteLiveReady), not the orbit films, which load
-     behind the visit (app.js films / sharpenLater). The rule above is kept in git history (35d33ec, cb430e8). */
+  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs, the
+     opening film and the 3D model the floor lights use (window.SiteLiveReady). */
   const beginWhenAll = () => {
-    if (!window.SiteRest || window.SiteOrbitLive) { begin(); return; }
     Promise.resolve(window.SiteLiveReady).then(begin, begin);
   };
   if (window.SiteReady) beginWhenAll(); else window.addEventListener('site-ready', beginWhenAll, { once: true });
 
-  /* ---------- The 360 tour round the villa (boards 2 and 3) ---------- */
-  let openingHeld = false;
-  const stillsTour = { on: false, paused: false, progress: 0 };
-  let hintedPause = false;
   const unlockAll = () => {
     const h = H();
     try { if (window.Sound && Sound.unlock) Sound.unlock(); } catch (error) { /* no sound card */ }
     try { if (h && h.unlockFilms) h.unlockFilms(); } catch (error) { /* films play anyway */ }
   };
-  $.cta.addEventListener('click', () => start360());
-  /* The orbit film keeps loading behind the front of the house (app.js, SiteOrbitReady); pressed before it is here, the
-     button shows how far it has come and the tour starts by itself once it is ready. */
-  let orbitHere = false;
-  const paintOrbitWait = () => {
-    if (orbitHere || !$.cta.classList.contains('is-wait')) return;
-    const p = Math.round(clamp(window.SiteOrbitProgress || 0, 0, 0.99) * 100);
-    $.cta.textContent = ar() ? `${t('loading')} ${num(p)}٪` : `${t('loading')} ${p}%`;
-  };
-  window.addEventListener('site-orbit-load', paintOrbitWait);
-  const orbitWait = async () => {
-    if (orbitHere || !window.SiteOrbitReady) { orbitHere = true; return; }
-    if (window.SiteOrbitProgress >= 1) { orbitHere = true; return; }
-    $.cta.classList.add('is-wait');
-    $.cta.setAttribute('aria-busy', 'true');
-    paintOrbitWait();
-    await window.SiteOrbitReady.catch(() => {});
-    orbitHere = true;
-    $.cta.classList.remove('is-wait');
-    $.cta.removeAttribute('aria-busy');
-    $.cta.textContent = t('tour360');
-  };
-  let ctaWaiting = false;
-  const start360 = async () => {
-    if (screen !== 'facade' || ctaWaiting) return;
-    unlockAll();
-    if (!orbitHere) { ctaWaiting = true; await orbitWait(); ctaWaiting = false; if (screen !== 'facade') return; }
-    applyMute();
-    setScreen('orbit');
-    setBar(true);
-    const h = H();
-    const g = G();
-    if (g) g.welcome();
-    if (!hintedPause) {
-      hintedPause = true;
-      setTimeout(() => { if (screen === 'orbit' && !orbitPaused()) void 0; }, 700);
-    }
-    if (reduce) { await runStills(); return; }
-    await h.opening.rise();
-    if (screen !== 'orbit') return;
-    h.orbitTour.start(1.5);
-    if (openingHeld) h.orbitTour.pause(true);
-    openingHeld = false;
-  };
-  /* Reduced motion (board 12): still views round the house, each faded in, instead of the long turn. */
-  const runStills = async () => {
-    const h = H();
-    stillsTour.on = true;
-    await h.opening.skip();
-    const angles = [5.4, 14, 22.5, 31, 39.5, 48];
-    for (let i = 0; i < angles.length; i += 1) {
-      while (stillsTour.paused) await wait(120);
-      if (screen !== 'orbit') { stillsTour.on = false; return; }
-      $.fader.classList.add('is-on');
-      await wait(260);
-      h.orbitTour.showAngle(angles[i]);
-      await wait(200);
-      $.fader.classList.remove('is-on');
-      stillsTour.progress = (i + 1) / (angles.length + 1);
-      await wait(2600);
-    }
-    $.fader.classList.add('is-on');
-    await wait(260);
-    h.orbitTour.showAngle(0);
-    await wait(200);
-    $.fader.classList.remove('is-on');
-    stillsTour.on = false;
-    stillsTour.progress = 1;
-    showPreview();
-  };
-  const toggleOrbit = () => {
-    const h = H();
-    const g = G();
-    const pause = !orbitPaused();
-    if (stillsTour.on) stillsTour.paused = pause;
-    else if (h.opening.rising) { openingHeld = pause; h.opening.pause(pause); }
-    else if (h.orbitTour.on) h.orbitTour.pause(pause);
-    else return;
-    if (g) { if (pause) g.pause(); else g.resume(); }
-    if (pause) pausedTip( { ms: 4000, kind: 'paused', target: $.midOrbit });
-    else clearCaption('paused');
-    if (capKind === 'hint' && capTarget === $.midOrbit) clearCaption('hint');
-    paintMid();
-  };
-  $.midOrbit.addEventListener('click', toggleOrbit);
-  /* Skip (visitor tests, 2026-12-17: the 35 s tour could only be paused): straight to the ground floor's plan. */
-  const skipToPlan = async () => {
-    if (screen !== 'orbit' && screen !== 'preview') return;
-    const h = H();
-    stillsTour.on = false;
-    if (h.opening.rising) await h.opening.skip();
-    else if (h.orbitTour.on) h.orbitTour.stop();
-    openingHeld = false;
-    clearCaption();
-    goGround();
-  };
-  $.skipBtn.addEventListener('click', () => { unlockAll(); skipToPlan(); });
-  window.addEventListener('orbit-drag', () => {
-    if (screen !== 'orbit') return;
-    const g = G();
-    if (g && !g.paused) g.pause();
-    if (capKind !== 'paused') pausedTip( { ms: 4000, kind: 'paused', target: $.midOrbit });
-    paintMid();
-  });
-  window.addEventListener('site-orbit-done', () => { if (screen === 'orbit') showPreview(); });
-
-  /* Back at the front: the ground floor preview starts by itself (board 3). */
-  let previewTimer = 0;
-  const PREVIEW_MS = 6000;
-  const showPreview = () => {
-    setScreen('preview');
-    const t0 = performance.now();
-    cancelAnimationFrame(previewTimer);
-    const step = () => {
-      if (screen !== 'preview') return;
-      const k = (performance.now() - t0) / PREVIEW_MS;
-      $.previewFill.style.width = `${Math.min(100, k * 100)}%`;
-      if (k >= 1) { goGround(); return; }
-      previewTimer = requestAnimationFrame(step);
-    };
-    previewTimer = requestAnimationFrame(step);
-  };
-  $.previewBtn.addEventListener('click', () => { unlockAll(); goGround(); });
-
   /* The camera rises over the ground floor and the plan settles into its card (boards 3 and 4). */
   let rising = false;
-  /* A floor picked on the orbit (app.js 'orbit-floor'): the same rise into that floor's plan. */
-  window.addEventListener('orbit-floor', (event) => { if (screen === 'rest') { unlockAll(); goFloor(event.detail || 0); return; } if (screen === 'orbit' || screen === 'facade' || screen === 'preview') { unlockAll(); goGround(event.detail || 0); } });
+  /* A floor picked on the house (app.js 'orbit-floor'): into that floor's plan. */
+  window.addEventListener('orbit-floor', (event) => { if (screen === 'rest') { unlockAll(); goFloor(event.detail || 0); return; } if (screen === 'facade') { unlockAll(); goGround(event.detail || 0); } });
   const goGround = async (level = 0) => {
     if (rising || screen === 'rise' || screen === 'plan') return;
     rising = true;
-    cancelAnimationFrame(previewTimer);
     const h = H();
     const g = G();
-    h.orbitTour.stop();
     setScreen('rise');
     $.riseTitle.textContent = floorTitle(level);
     setBar(false);
@@ -2243,7 +2051,7 @@
         <button class="wx-main" type="button" data-x="go">${t('continueFrom', roomName(last.stop))}</button>
         <button class="wx-text" type="button" data-x="start">${t('fromStart')}</button>`;
       el.querySelector('[data-x="go"]').addEventListener('click', () => { closeSheet(); resumeVisit(last); });
-      el.querySelector('[data-x="start"]').addEventListener('click', () => { closeSheet(); store.drop('wareef-last'); if (!touch) $.cta.focus(); });
+      el.querySelector('[data-x="start"]').addEventListener('click', () => { closeSheet(); store.drop('wareef-last'); });
     }, { scrim: false });
   };
   const resumeVisit = async (last) => {
@@ -2312,11 +2120,7 @@
     if (mode !== lastMode) { lastMode = mode; if (mode === 'floor') { paintTabs(); renderFoot(); } }
     /* progress */
     let p = 0;
-    if (screen === 'orbit') {
-      if (stillsTour.on || stillsTour.progress) p = stillsTour.progress;
-      else if (h.opening.rising) p = 0.12 * h.opening.progress;
-      else p = 0.12 + 0.88 * (h.orbitTour.progress || 0);
-    } else if (screen === 'room') { const g = G(); p = g && g.running ? g.floorProgress() : p; }
+    if (screen === 'room') { const g = G(); p = g && g.running ? g.floorProgress() : p; }
     /* written only when changed (PERFORMANCE PHASE 01: the same values were written every frame) */
     const width = `${(clamp(p, 0, 1) * 100).toFixed(2)}%`;
     if (width !== lastProg) { lastProg = width; $.progFill.style.width = width; }
@@ -2381,9 +2185,8 @@
     if (typing || sheet) return;
     if (event.key === ' ' || event.code === 'Space') {
       const onButton = event.target && event.target.closest && event.target.closest('button');
-      if (onButton && onButton !== $.midRoom && onButton !== $.midOrbit) return;
-      if (screen === 'orbit') { toggleOrbit(); event.preventDefault(); }
-      else if (screen === 'room' && !detailsOpen) { toggleRoom(); event.preventDefault(); }
+      if (onButton && onButton !== $.midRoom) return;
+      if (screen === 'room' && !detailsOpen) { toggleRoom(); event.preventDefault(); }
       return;
     }
     if (screen === 'room' && !detailsOpen && !menuOpen && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {

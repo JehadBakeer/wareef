@@ -1,18 +1,8 @@
 /* Prototype 4 (rendered): what the live site draws in 3D that is pictures and films here (app.js). Everything else is
    live.css, the live site's own styles. */
-/* The orbit film and its reverse, placed by app.js; the one turning the other way waits unseen (still drawn, so its frame
-   is ready the moment it takes over). */
+/* The house at rest, a still placed by app.js. */
 .orbit-frame { position: absolute; overflow: hidden; pointer-events: none; isolation: isolate; }
-.orbit-video { position: absolute; left: 0; top: 0; display: block; object-fit: fill; pointer-events: none; background: #1f160f; }
-.orbit-video::-webkit-media-controls { display: none !important; }
-.orbit-video.is-off { opacity: 0; }
-/* The sharp film over the drag copy, and see-through where it has no frame yet (owner 12-18: brown blink). */
-#orbit-drag-video { z-index: 1; background: transparent; }
-#orbit-video { z-index: 0; }
-/* The Gaussian splat orbit (PERFORMANCE PHASE 02, ?orbit=splat; docs/SPLAT-ORBIT.md): its sky and splat canvases over the
-   films, which stay empty (their poster, the rest still, shows until the splat's first frame). */
-.orbit-frame .splat-sky { z-index: 2; pointer-events: none; }
-.orbit-frame .splat-canvas { z-index: 3; pointer-events: none; }
+.house-still { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 /* The plan's ground already blurred into a small picture (app.js bakeFill): no blur to redo each frame. */
 .plan-fill.baked { filter: none !important; }
 .app:not([data-mode="building"]) .orbit-frame { visibility: hidden; }
@@ -29,8 +19,6 @@
 .flight-video { position: absolute; display: block; object-fit: fill; }
 /* The canvas over them takes the pointer on the orbit and shows the plan picture. */
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.app[data-mode="building"] #view { cursor: grab; }
-.app.dragging #view { cursor: grabbing; }
 /* The plan's rooms: the live plan lights the room pointed at with a soft gold mist, drawn live (live3d.js); the shapes
    here only take the pointer. */
 .plan-shapes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -47,20 +35,6 @@
 /* The walkthrough's caption in the liquid glass of the rest of the site. */
 #tour-caption { border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim-small); color: var(--bone); text-shadow: var(--glass-halo); }
 
-/* The orbit's scrub bar (2026-12-05, owner: "add a scrub"): liquid glass like the site's other controls, bottom centre
-   just above Start walkthrough, only at the orbit. */
-/* Smaller and in a corner (owner, 2026-12-06: "make the scrub smaller and not in the center"; was 520 px wide, bottom centre above Start walkthrough); bottom left, only in the orbit (owner, the same day: "make it on the bottom left and only shows when in the orbit mode"). */
-.orbit-scrub { position: absolute; left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(28px, env(safe-area-inset-bottom, 0px)); z-index: 4; box-sizing: border-box; width: min(260px, calc(100% - 48px)); padding: 9px 16px; border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim-small); }
-.orbit-scrub[hidden] { display: none; }
-.app:not([data-mode="building"]) .orbit-scrub, .app.flying .orbit-scrub, .app.inspecting .orbit-scrub, .app.ending .orbit-scrub { display: none; }
-.orbit-scrub input { display: block; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.orbit-scrub input:focus { outline: none; }
-.orbit-scrub input::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, rgba(230, 189, 124, 0.85) var(--at, 0%), rgba(255, 255, 255, 0.28) var(--at, 0%)); }
-.orbit-scrub input::-moz-range-track { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.28); }
-.orbit-scrub input::-moz-range-progress { height: 3px; border-radius: 3px; background: rgba(230, 189, 124, 0.85); }
-.orbit-scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border: 1px solid var(--glass-edge); border-radius: 50%; background: var(--glass-fill-gold); box-shadow: var(--glass-rim-small), 0 0 10px rgba(230, 189, 124, 0.35); }
-.orbit-scrub input::-moz-range-thumb { width: 16px; height: 16px; border: 1px solid var(--glass-edge); border-radius: 50%; background: var(--glass-fill-gold); box-shadow: var(--glass-rim-small), 0 0 10px rgba(230, 189, 124, 0.35); }
-.orbit-scrub input:focus-visible::-webkit-slider-thumb { box-shadow: var(--glass-rim-small), 0 0 0 3px rgba(230, 189, 124, 0.35); }
 /* TITLE FONTS (2026-12-06, owner picked option B + patterns 1 and 2 from the font mockups): Reem Kufi for Arabic titles, Cinzel for English titles; the same fonts on the plan's room names, the buttons and the small gold labels. Body text keeps its fonts. Under the room card's name a thin gold line with an 8-point star, and a faint star lattice fading out from the card's top corner. */
 :root { --display: "Cinzel", "Reem Kufi", "Readex Pro", "Segoe UI", system-ui, serif; }
 html[lang="ar"] { --display: "Reem Kufi", "Cinzel", "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif; }
@@ -173,9 +147,6 @@ html.touch .app:has(.touch-back:not([hidden])) .to-orbit { left: calc(max(14px, 
 html.touch .guide-bar:not([hidden]) ~ .touch-back, html.touch .app.flying .touch-back { opacity: 0; pointer-events: none; }
 /* A finger needs no hover dot ring. */
 html.touch .cursor { display: none !important; }
-/* The scrub handle big enough for a thumb. */
-html.touch .orbit-scrub input { height: 28px; }
-html.touch .orbit-scrub input::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10.5px; }
 /* Plan names stay put for a finger: a room with pictures only shows its name too (there is no hover to bring it up). */
 html.touch .app[data-mode="floor"] .marker.photo span { opacity: 1; clip-path: none; }
 
@@ -204,7 +175,6 @@ html.small .unit-floors button, html.small .unit-actions button { white-space: n
 html.small .unit-floors button, html.small .unit-actions .link, html.small .unit-actions .solid { padding: 6px 11px; font-size: 10.5px; }
 html.small .unit-floors { gap: 5px; }
 html.small .start-walk { bottom: max(12px, env(safe-area-inset-bottom, 0px)); padding: 7px 14px; font-size: 11px; }
-html.small .orbit-scrub { left: max(10px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); width: min(200px, calc(50% - 70px)); padding: 3px 12px; }
 html.small .flight-skip { right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
 /* The minimap smaller at rest; opened by a tap it grows less, to stay on the screen. */
 html.small .minimap { left: max(10px, env(safe-area-inset-left, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); transform: scale(0.8); }
@@ -237,7 +207,6 @@ html.small .loading.landing-on > .site-play { bottom: 18px; inset-inline-start: 
   html.small .landing-bar { bottom: 100px; }
   html.small .landing-copy { bottom: 150px; }
   html.small .landing-dots { display: none; }
-  html.small .orbit-scrub { width: min(220px, 55vw); bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
   html.small .start-walk { bottom: max(70px, env(safe-area-inset-bottom, 0px)); }
   html.small .tour-views { max-width: 80vw; }
   html.small .minimap { bottom: max(64px, env(safe-area-inset-bottom, 0px)); }

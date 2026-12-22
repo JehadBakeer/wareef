@@ -6,7 +6,7 @@
 
 /* ---------- The old interface, out of sight ---------- */
 .legacy-ui, .loading, #markers, .hud-points, .tour-views, #tour-caption, #tour-hint, #tour-loading,
-.tour-still-back, .tour-still-title, .plan-fill, .tip, .leader, .room-card, .prompt, .flight-skip, .orbit-scrub,
+.tour-still-back, .tour-still-title, .plan-fill, .tip, .leader, .room-card, .prompt, .flight-skip,
 .guide-facts, .site-play, .sound-gate, .photoreal-switch, .sound-toggle, .drag-hint, .res-menu, .landing, #cursor { display: none !important; }
 .plan-shapes { pointer-events: none !important; }
 .plan-shapes polygon { fill: rgba(94, 143, 166, 0) !important; stroke: rgba(94, 143, 166, 0) !important; filter: none !important; transition: fill 0.25s ease, stroke 0.25s ease; }
@@ -84,8 +84,8 @@ body { background: #1d1915; }
 .wx .wx-on { pointer-events: auto; }
 .wx-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Each piece shows only on its screens: data-screen on #wx is loading, descent, facade, orbit, preview, rise, plan or room. */
-.wx-load, .wx-top, .wx-roomtop, .wx-rise-title, .wx-bottom, .wx-plan, .wx-cta, .wx-preview, .wx-bar, .wx-progress, .wx-caption { transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0s; }
+/* Each piece shows only on its screens: data-screen on #wx is loading, descent, facade, rest, rise, plan or room. */
+.wx-load, .wx-top, .wx-roomtop, .wx-rise-title, .wx-bottom, .wx-plan, .wx-cta, .wx-bar, .wx-progress, .wx-caption { transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0s; }
 .wx .wx-gone { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s; }
 
 /* ---------- Loading ---------- */
@@ -164,11 +164,6 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 .wx-room-ctrls { display: flex; align-items: center; justify-content: space-around; flex: 1; gap: 4px; }
 .wx-cta { pointer-events: auto; width: min(80%, 380px); min-height: 58px; border-radius: 999px; background: var(--warm); color: var(--ink-deep) !important; font-weight: 800 !important; font-size: 17px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22); margin-bottom: 8px; }
 .wx-cta:active { transform: scale(0.98); }
-.wx-preview { width: calc(100% + 24px + var(--safe-l) + var(--safe-r)); margin: 0 calc(-12px - var(--safe-r)) calc(-16px - var(--safe-b)) calc(-12px - var(--safe-l)); padding: 18px 20px calc(26px + var(--safe-b)); background: rgba(43, 38, 33, 0.94); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: auto; }
-.wx-preview p { margin: 0; font-size: 15px; color: rgba(255, 255, 255, 0.92); }
-.wx-preview .wx-cta { margin: 0; }
-.wx-preview-track { width: min(60%, 220px); height: 2px; background: rgba(255, 255, 255, 0.25); border-radius: 2px; overflow: hidden; }
-.wx-preview-track i { display: block; height: 100%; width: 0; background: var(--yellow); }
 
 /* The yellow line from a hint to the button it means (boards 2 and 5). */
 .wx-hintline { position: fixed; width: 2px; background: var(--yellow-line); border-radius: 2px; transform-origin: top center; pointer-events: none; z-index: 2; opacity: 0; transition: opacity 0.3s ease; }
@@ -270,13 +265,12 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 /* ---------- Screens ---------- */
 .wx:not([data-screen="loading"]) .wx-load { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
 .wx[data-screen="loading"] > :not(.wx-load), .wx[data-screen="descent"] > :not(.wx-load):not(.wx-fader):not(.wx-intro-skip) { opacity: 0; visibility: hidden; pointer-events: none; }
-.wx:not([data-screen="facade"]):not([data-screen="orbit"]):not([data-screen="preview"]):not([data-screen="rest"]) .wx-top .wx-brand { opacity: 0; visibility: hidden; }
+.wx:not([data-screen="facade"]):not([data-screen="rest"]) .wx-top .wx-brand { opacity: 0; visibility: hidden; }
 .wx[data-screen="room"] .wx-top, .wx[data-screen="plan"] .wx-top, .wx[data-screen="rise"] .wx-top { opacity: 0; visibility: hidden; pointer-events: none; }
 .wx:not([data-screen="room"]) .wx-roomtop { opacity: 0; visibility: hidden; pointer-events: none; }
 .wx:not([data-screen="rise"]) .wx-rise-title { opacity: 0; visibility: hidden; transform: translateY(-6px); }
 .wx:not([data-screen="plan"]) .wx-plan { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
 .wx[data-screen="plan"] .wx-bottom { opacity: 0; visibility: hidden; pointer-events: none; }
-.wx .wx-cta-360 { display: none; }
 /* Plan <-> outside without a jolt (owner 12-18: "make the transition of the UI from the plan to the outside less
    startling"): the rest view's buttons and the top row fade in after the plan has faded out, instead of popping. */
 .wx-rest { transition: opacity 0.6s ease 0.35s, transform 0.6s ease 0.35s; }
@@ -284,11 +278,8 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 .wx-top { transition: opacity 0.5s ease 0.3s, visibility 0s; }
 .wx[data-screen="room"] .wx-top, .wx[data-screen="plan"] .wx-top, .wx[data-screen="rise"] .wx-top { transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
 .wx[data-screen="rest"] .wx-progress, .wx[data-screen="descent"] .wx-progress { display: none; }
-.wx:not([data-screen="preview"]) .wx-preview { display: none; }
-.wx:not([data-screen="orbit"]) .wx-bar-orbit { display: none; }
 .wx:not([data-screen="room"]) .wx-bar-room { display: none; }
-.wx[data-screen="facade"] .wx-progress, .wx[data-screen="preview"] .wx-progress, .wx[data-screen="rise"] .wx-progress { display: none; }
-.wx[data-screen="preview"] .wx-caption { display: none; }
+.wx[data-screen="facade"] .wx-progress, .wx[data-screen="rise"] .wx-progress { display: none; }
 .wx[data-bar="off"] .wx-bar, .wx[data-bar="off"] .wx-progress { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(8px); }
 
 /* ---------- Larger screens: tablets and computers ---------- */
@@ -336,9 +327,6 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
   .wx-planbtn { height: 46px; }
   .wx.wx-details-open .wx-roomtop .wx-roomname, .wx.wx-details-open .wx-roomtop .wx-sizechip, .wx.wx-details-open .wx-roomtop .wx-pausedpill { opacity: 0; }
   .wx-cta { min-height: 50px; }
-  .wx-preview { flex-direction: row; justify-content: center; padding: 10px 18px calc(12px + var(--safe-b)); gap: 18px; }
-  .wx-preview .wx-cta { width: auto; padding: 0 30px; }
-  .wx-preview-track { display: none; }
   .wx-tabs button { min-height: 40px; font-size: 15px; }
   .wx-main { min-height: 50px; }
   .wx-zoom { height: 46px; bottom: 10px; inset-inline-end: 10px; }
@@ -370,8 +358,6 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
   .wx *, .wx *::before, .wx *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* The 360 button while the orbit film is still arriving. */
-.wx-cta.is-wait { opacity: 0.85; cursor: progress; }
 
 /* ---------- Landing page (owner 12-17): photoreal views drifting and cross-fading, one fact each, the load line, Start. */
 .wx-load-shows { position: absolute; inset: 0; overflow: hidden; }

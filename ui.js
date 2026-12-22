@@ -242,8 +242,6 @@
           <button class="wx-mid" type="button" data-el="midRoom"></button>
           <button class="wx-step wx-flip" type="button" data-el="nextBtn">${ICON.next}<span data-t="nextShort"></span></button>
         </div>
-        <span class="wx-sep wx-phone-only" aria-hidden="true"></span>
-        <button class="wx-planbtn wx-planfull wx-phone-only" type="button" data-el="planFull">${ICON.map}<span data-t="whole"></span></button>
       </div>
       <div class="wx-rest" data-el="rest">
         <p class="wx-rest-hint" data-el="restHint"></p>
@@ -1495,24 +1493,6 @@
     root.classList.add('wx-leaving');
     closePop();
   });
-  /* The minimap's own "outside the house" (owner 12-19: in its empty area, not a separate button): from a room, out to
-     the floor's plan and on out to the house. */
-  window.addEventListener('mini-house', () => {
-    const h = H();
-    if (!h || h.busy || acting || screen !== 'room') return;
-    miniOn(false);
-    const g = G();
-    if (g && g.running) g.stop();
-    planCtx.back = null;
-    openPlanFromRoom();
-    const until = performance.now() + 8000;
-    const wait = () => {
-      const k = H();
-      if (screen === 'plan' && k && !k.busy && k.mode === 'floor' && !acting) { planCtx.back = null; k.exitFloor(); return; }
-      if (performance.now() < until) setTimeout(wait, 120);
-    };
-    setTimeout(wait, 200);
-  });
   $.whole.addEventListener('click', () => { touchedPlan(); tweenView({ zoom: 1, panX: 0, panY: 0 }, 320, easeOut); });
 
   /* What the plan offers below the card. */
@@ -1674,39 +1654,9 @@
     renderFoot();
     if (s && !reduce) await tweenView({ zoom: homeZoom(), panX: 0, panY: 0 }, 1000, easeInOut);
   });
-  /* Phones (owner 12-19): the bar's plan button shows / hides the minimap; the button at the
-     bar's free end opens the whole plan. Computers and tablets: the plan button opens the plan. */
-  /* Owner 12-19: the minimap opens in the middle of the screen, its long side along the phone's long side; choosing a
-     room in it (or tapping anywhere else) hides it again. */
-  const sizeMini = () => {
-    const m = document.querySelector('.minimap');
-    if (!m || !document.documentElement.classList.contains('mini-on')) return;
-    const wide = innerWidth > innerHeight;
-    const w = m.offsetWidth || 1;
-    const hgt = m.offsetHeight || 1;
-    const [bw, bh] = wide ? [hgt, w] : [w, hgt];
-    const k = Math.max(1, Math.min((innerWidth * 0.86) / bw, (innerHeight * (wide ? 0.58 : 0.6)) / bh));
-    m.style.setProperty('--mm-k', k.toFixed(3));
-  };
-  const miniOn = (on) => {
-    document.documentElement.classList.toggle('mini-on', on);
-    $.planBtn.classList.toggle('is-on', on);
-    $.planBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (on) requestAnimationFrame(sizeMini);
-  };
-  addEventListener('resize', () => requestAnimationFrame(sizeMini));
-  window.addEventListener('walk-door', () => { if (document.documentElement.classList.contains('mini-on')) miniOn(false); });
-  document.addEventListener('pointerdown', (e) => {
-    if (!document.documentElement.classList.contains('mini-on')) return;
-    if (e.target.closest && e.target.closest('.minimap, [data-el="planBtn"]')) return;
-    miniOn(false);
-  }, true);
-  $.planBtn.addEventListener('click', () => {
-    if (document.documentElement.classList.contains('small')) miniOn(!document.documentElement.classList.contains('mini-on'));
-    else openPlanFromRoom();
-  });
-  $.planFull.addEventListener('click', () => { miniOn(false); openPlanFromRoom(); });
-  window.addEventListener('mini-plan', () => { miniOn(false); if (screen === 'room') openPlanFromRoom(); });
+  /* The plan button opens the whole floor plan on every screen; any room is picked there (2026-12-22, owner: "im
+     removing the minimap"). */
+  $.planBtn.addEventListener('click', () => openPlanFromRoom());
   $.troublePlan.addEventListener('click', () => { $.trouble.hidden = true; openPlanFromRoom(); });
   $.retry.addEventListener('click', () => { remember(); location.reload(); });
 
@@ -2381,7 +2331,7 @@
   window.addEventListener('wheel', (event) => {
     if (event.ctrlKey) event.preventDefault();
     if (sheet || detailsOpen || menuOpen) return;
-    if (event.target.closest && event.target.closest('.wx-sheet, .wx-details, .wx-menu, .minimap')) return;
+    if (event.target.closest && event.target.closest('.wx-sheet, .wx-details, .wx-menu')) return;
     const now = performance.now();
     const gap = now - lastWheel;
     lastWheel = now;

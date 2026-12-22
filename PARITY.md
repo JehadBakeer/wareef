@@ -36,7 +36,6 @@ http://localhost:4190/homes/wareef-a28/, rendered http://localhost:4193/ via `St
 | Leave the tour | chip in the street's bottom row, back to the orbit | same chip, back to the orbit with the live veil (a fade) |
 | Stop pictures | strip bottom right; arrows step through them, Esc closes | same, arrows as live (no longer turn the view) |
 | Detail dots | none near buttons or over doorways | same rule |
-| Minimap | the live plan from above, bottom left | the live minimap's own plan pictures (minimap\), same marks |
 | Wheel / keys | up steps in, down steps out, Esc out | same |
 | Questions, Book a visit | panel, dialog | same; visits saved to data\visit-requests.json (private, never served) |
 

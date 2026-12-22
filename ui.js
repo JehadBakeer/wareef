@@ -1044,6 +1044,7 @@
     }
     return { uv, level, m };
   };
+  let markBelow = false;
   /* The dot and its view cone (board 7), or the start ring (board 8). */
   const paintMarks = () => {
     const h = H();
@@ -1105,7 +1106,8 @@
         $.markLabel.textContent = label;
         const r = $.markLabel.getBoundingClientRect();
         const lx = clamp(p.x - r.width / 2, cardBox.x + 8, cardBox.x + cardBox.w - r.width - 8);
-        const ly = p.y - 22 - r.height < cardBox.y + 8 ? p.y + 22 : p.y - 22 - r.height;
+        if (performance.now() >= movingUntil) markBelow = p.y - 22 - r.height < cardBox.y + 8;
+        const ly = markBelow ? p.y + 22 : p.y - 22 - r.height;
         Object.assign($.markLabel.style, { left: `${lx}px`, top: `${ly}px` });
       }
     } else {
@@ -1178,6 +1180,7 @@
   }, true);
   /* Outside the house sits in the card's empty space (owner 12-19): sideways, at the top of the side column; upright,
      in the wider margin beside the plan; in the card's top strip only when neither has room. */
+  let gutterSpot = null;
   const placeHouse = (st) => {
     const hb = $.houseBtn;
     if (!cardBox || !pv || !root.classList.contains('wx-cardpad')) { hb.classList.remove('is-gutter'); return; }
@@ -1187,12 +1190,16 @@
       spot = { x: hr.left + hr.width / 2, y: hr.bottom + 14, w: hr.width - 16, top: true };
     } else {
       const at = placeOf(pv);
-      const mid = fitMid(pv)[0] + (pv.panX || 0) + st.left;
+      const mid = fitMid(pv)[0] + st.left; /* without the drag, or a small one swaps its side */
       const gR = cardBox.x + cardBox.w - (mid + at.ew / 2);
       const gL = (mid - at.ew / 2) - cardBox.x;
       const g = Math.max(gR, gL);
       const pt = (pv.pad && pv.pad.t) || 0;
-      if (g >= 62 && (pv.zoom || 1) <= 1.01) spot = { x: gR >= gL ? cardBox.x + cardBox.w - gR / 2 : cardBox.x + gL / 2, y: cardBox.y + pt + 4, w: g - 10 };
+      const boxKey = [cardBox.x, cardBox.y, cardBox.w, cardBox.h, pv.level, ar()].join();
+      /* Zoomed in, it keeps the place it had with the whole plan showing (owner 12-22: icons flicker while the plan is pinched). */
+      if ((pv.zoom || 1) > 1.01) spot = gutterSpot && gutterSpot.key === boxKey ? gutterSpot.spot : null;
+      else if (g >= 62) spot = { x: gR >= gL ? cardBox.x + cardBox.w - gR / 2 : cardBox.x + gL / 2, y: cardBox.y + pt + 4, w: g - 10 };
+      if ((pv.zoom || 1) <= 1.01) gutterSpot = { key: boxKey, spot };
     }
     hb.classList.toggle('is-gutter', !!spot && !sideLayout);
     hb.classList.toggle('is-col', !!spot && sideLayout);
@@ -1202,8 +1209,22 @@
     }
     Object.assign(hb.style, { left: `${spot.x}px`, right: 'auto', top: `${spot.y}px`, bottom: 'auto', maxWidth: `${Math.max(56, spot.w)}px` });
   };
+  /* While the plan is being zoomed or dragged (and for a moment after), a button that shows keeps its place over its
+     room and none is taken away or moved aside for another: they are laid out again once the plan is still (owner 12-22:
+     "icons flicker when I pinch the floor map"). */
+  let lastView = '';
+  let movingUntil = 0;
+  const planMoving = () => {
+    if (!pv || (pv.mix != null && pv.mix < 1)) { lastView = ''; movingUntil = 0; return false; }
+    const now = performance.now();
+    const view = [pv.zoom, pv.panX, pv.panY].map((n) => (n || 0).toFixed(3)).join();
+    if (lastView && view !== lastView) movingUntil = now + 220;
+    lastView = view;
+    return now < movingUntil;
+  };
   const paintLabels = (level, st) => {
     const h = H();
+    const moving = planMoving() && labelsLevel === level;
     placeHouse(st);
     if (labelsLevel !== level) buildLabels(level);
     if (labelsWidth !== innerWidth) { labelsWidth = innerWidth; labelItems.forEach((i) => { i.w = 0; }); }
@@ -1221,15 +1242,17 @@
       let py = y + st.top;
       const inside = cardBox && px > cardBox.x + 10 && px < cardBox.x + cardBox.w - 10 && py > cardBox.y + 10 && py < cardBox.y + cardBox.h - 10;
       let on = inside && !focusStop && dot !== item.stop;
-      if (on) {
+      if (on && moving && item.off != null) { py += item.off; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
+      else if (on) {
         if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
         const gap = 4;
         const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
         const tries = [0, item.h * 0.6, -item.h * 0.6, item.h * 1.1, -item.h * 1.1].map((d) => py + d);
         const free = tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
         if (free === undefined) on = false;
-        else { py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
+        else { item.off = free - py; py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       }
+      if (!on) item.off = null;
       item.el.style.display = on ? '' : 'none';
       if (on) item.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
       if (item === popItem) {

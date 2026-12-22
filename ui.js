@@ -990,6 +990,9 @@
     return probe;
   };
   let tweenId = 0;
+  /* Next pressed while the plan zooms: the zoom ends at once (guide.js, finishMove). */
+  let hurryPlan = false;
+  const planWait = async (ms) => { const until = performance.now() + ms; while (!hurryPlan && performance.now() < until) await wait(30); };
   const tweenView = (target, ms, ease = easeInOut) => new Promise((done) => {
     if (!pv) { done(); return; }
     const id = (tweenId += 1);
@@ -1001,7 +1004,7 @@
     const t0 = performance.now();
     const step = () => {
       if (id !== tweenId || !pv) { done(); return; }
-      const k = clamp((performance.now() - t0) / ms, 0, 1);
+      const k = hurryPlan ? 1 : clamp((performance.now() - t0) / ms, 0, 1);
       const e = ease(k);
       pv.zoom = from.zoom + (to.zoom - from.zoom) * e;
       pv.panX = from.panX + (to.panX - from.panX) * e;
@@ -1567,7 +1570,7 @@
     focusStop = stop;
     const target = centredOn(pv, s.uv, 2.7);
     await tweenView({ zoom: target.zoom, panX: target.panX, panY: target.panY }, reduce ? 0 : 900, (k) => k * k * (3 - 2 * k));
-    await wait(reduce ? 0 : 120);
+    await planWait(reduce ? 0 : 120);
   };
   const untilFree = async (ms = 15000) => {
     const t0 = performance.now();
@@ -1796,7 +1799,7 @@
     if (!g) return;
     if (capTarget === $.nextBtn) clearCaption('hint');
     if (g.running) {
-      if (by > 0 && g.index >= g.PARTS.length - 1) { showEnd(); return; }
+      if (by > 0 && g.index >= g.PARTS.length - 1 && !g.onWay) { showEnd(); return; }
       g.step(by);
       return;
     }
@@ -2387,8 +2390,8 @@
   const guideZoomOut = async () => {
     if (!pv || screen !== 'plan') return;
     await tweenView({ zoom: homeZoom(), panX: 0, panY: 0 }, reduce ? 0 : 1700, (k) => k * k * (3 - 2 * k));
-    await wait(reduce ? 0 : 500);
+    await planWait(reduce ? 0 : 500);
   };
-  window.SiteUIHooks = { beforeEnterFromPlan: (stop) => drawIn(stop), back, guideZoomFrom, guideZoomOut };
+  window.SiteUIHooks = { hurry: (on) => { hurryPlan = on; }, beforeEnterFromPlan: (stop) => drawIn(stop), back, guideZoomFrom, guideZoomOut };
   paint();
 })();

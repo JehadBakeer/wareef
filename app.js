@@ -2037,6 +2037,15 @@
 
   /* ---------- The Orbit button and Whole house view (tour.js goToOrbit): from a stop, its plan first (a fade), a brief
      hold, then the flight out; from a plan, the flight out at the button's quicker pace ---------- */
+  /* The floor film, floor switch or quick turn under way brought to its end at once (Next pressed during it, 2026-12-22);
+     false if none is under way. */
+  const finishMove = () => {
+    if (gliding) { gliding.ms = 1; return true; }
+    const film = [flightVideo, ...switchVideos.values()].find((el) => !el.paused && !el.ended && el.duration);
+    if (!film || !busy) return false;
+    film.currentTime = film.duration;
+    return true;
+  };
   async function goToOrbit() {
     if (busy || mode === 'building') return;
     if (mode === 'show') {
@@ -2094,6 +2103,7 @@
     leaveFrom(k) { return exitFloor(1, clamp(k, 0, 1), true); },
     enterTour: (key, end) => enterTourAt(key, end),
     planFromStop,
+    finishMove,
     goToOrbit,
     openStill,
     closeStill,

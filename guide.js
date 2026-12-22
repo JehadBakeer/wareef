@@ -477,6 +477,7 @@
     if (h.mode === 'show' && W().room === part.from) {
       const keys = part.via || [part.stop];
       const line = part.walkLine ? say(token, part.walkLine, 0, null, () => hurried) : null;
+      if (line) line.catch(() => {});
       const went = await W().travel(keys);
       if (line) await line;
       alive(token);
@@ -493,6 +494,7 @@
   /* On the way to a part (the move film, the plan's zoom, the floor's film), and whether Next asked to be there at once. */
   let onWay = false;
   let hurried = false;
+  let again = false;
   let current = -1;
   let single = false;
   let looking = 0;
@@ -541,8 +543,11 @@
     if (UI().hurry) UI().hurry(on);
   };
   const finishWay = async () => {
-    if (hurried) return;
+    /* pressed again while it is landing: kept, and the next part starts as soon as it has (owner 12-22: "make the skip
+       always move to the next stop") */
+    if (hurried) { again = true; return; }
     const token = run;
+    again = false;
     hurry(true);
     if (paused) { paused = false; resuming = null; pausedView = null; if (W()) W().paused = false; sync(); }
     /* one after another: a trip out to the plan and up a floor is several films */
@@ -554,6 +559,7 @@
       else if (h && h.finishMove && performance.now() - (last || 0) > 250 && h.finishMove()) last = performance.now();
       await frame();
     }
+    if (again && token === run) { again = false; window.SiteGuide.step(1); }
   };
   const finish = (token, natural = false) => {
     if (token !== run) return;

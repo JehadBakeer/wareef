@@ -658,3 +658,44 @@ html.small .wx .wx-plan .wx-tabs button { min-height: 38px; }
 .wx .wx-plan .wx-plan-foot:not(.is-sheet) .wx-main { width: auto; min-width: 200px; min-height: 44px; margin-inline: auto; padding: 0 22px; font-size: 15px; box-shadow: none; }
 .wx .wx-dotpop { border: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
 .wx .wx-dotpop::after { border: 0; bottom: -6px; }
+
+/* ---------- The room's images (2026-12-22, owner): the bar's button, and the images over a blurred view of the room. On a
+   phone the plan's and the images' names go under their icons, so the bar fits. ---------- */
+.wx-images-open .wx-imagesbtn { background: rgba(255, 255, 255, 0.18); }
+.wx-images { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: auto; background: rgba(43, 38, 33, 0.66); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); padding: calc(12px + var(--safe-t)) 0 calc(var(--bar-h) + 30px + var(--safe-b)); animation: wx-images-in 0.28s ease-out; }
+@keyframes wx-images-in { from { opacity: 0; } to { opacity: 1; } }
+.wx-images-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 calc(var(--edge) + var(--safe-r)) 0 calc(var(--edge) + var(--safe-l)); }
+.wx-images-head h2 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.3; }
+.wx-images-count { font-size: 16px; opacity: 0.9; white-space: nowrap; }
+.wx-images-close { margin-inline-start: auto; }
+.wx-images-track { flex: 1; min-height: 0; margin: 14px 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+.wx-images-track::-webkit-scrollbar, .wx-images-thumbs::-webkit-scrollbar { display: none; }
+.wx-images-slide { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; padding: 0 calc(var(--edge) + var(--safe-r)) 0 calc(var(--edge) + var(--safe-l)); container-type: size; }
+.wx-images-slide img { --shape: 1.7778; display: block; max-width: 100%; max-height: 100%; width: min(100cqw, 100cqh * var(--shape)); aspect-ratio: var(--shape); object-fit: cover; border-radius: 18px; background: rgba(255, 255, 255, 0.08); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.3); }
+.wx-images-thumbs { flex: none; display: flex; gap: 10px; max-width: 100%; margin-inline: auto; padding: 4px var(--edge); overflow-x: auto; scrollbar-width: none; }
+.wx-images-thumbs button { flex: none; width: 92px; height: 54px; border-radius: 12px; overflow: hidden; opacity: 0.6; transition: opacity 0.2s ease, box-shadow 0.2s ease; }
+.wx-images-thumbs button.is-on { opacity: 1; box-shadow: 0 0 0 3px #fff; }
+@media (hover: hover) { .wx-images-thumbs button:hover { opacity: 1; } }
+.wx-images-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wx.wx-images-open .wx-roomtop, .wx.wx-images-open .wx-progress, .wx.wx-images-open .wx-caption, .wx.wx-images-open .wx-hintline { opacity: 0; visibility: hidden; pointer-events: none; }
+html.small .wx-bar-room.has-images .wx-planbtn { flex-direction: column; justify-content: center; gap: 2px; min-width: 54px; height: 58px; padding: 0 4px; border-radius: 18px; font-size: 12px; line-height: 1.2; }
+html.small .wx-bar-room.has-images .wx-planbtn span { display: inline; }
+html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
+@media (min-width: 720px) and (min-height: 560px) {
+  .wx-images { padding-top: calc(16px + var(--safe-t)); padding-bottom: calc(var(--bar-h) + 42px + var(--safe-b)); }
+  .wx-images-head h2 { font-size: 26px; }
+  .wx-images-count { font-size: 18px; }
+}
+/* a phone held sideways: the small pictures leave the height to the image */
+@media (max-height: 500px) {
+  .wx-images { padding-top: calc(6px + var(--safe-t)); padding-bottom: calc(var(--bar-h) + 16px + var(--safe-b)); }
+  .wx-images-track { margin: 4px 0; }
+  .wx-images-thumbs { padding-block: 3px; }
+  .wx-images-thumbs button { width: 54px; height: 32px; border-radius: 8px; }
+  html.small .wx-bar-room.has-images .wx-planbtn { height: 52px; font-size: 11px; }
+}
+@media (max-width: 340px) {
+  html.small .wx-bar-room.has-images { gap: 2px; }
+  html.small .wx-bar-room.has-images .wx-step { min-width: 46px; padding: 0; }
+  html.small .wx-bar-room.has-images .wx-planbtn { min-width: 46px; padding: 0 2px; }
+}

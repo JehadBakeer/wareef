@@ -509,8 +509,10 @@
   const floorAt = (clientX, clientY) => {
     if (!orbit || !liveOk) return null;
     const box = stageBox();
-    const at = orbitPlace();
-    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, filmTimeNow());
+    /* on the upright rest still, its own camera */
+    const still = tallRestCam();
+    const at = still ? tallRestPlace() : orbitPlace();
+    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, still || filmTimeNow());
   };
   /* The lit floor drawn for the frame on screen (only while one glows or fades). */
   let glowDrawn = false;
@@ -524,7 +526,8 @@
       if (glowDrawn) { live.clear(); glowDrawn = false; }
       return;
     }
-    live.drawOrbit(filmTimeNow(), glows, orbitPlace());
+    const still = tallRestCam();
+    live.drawOrbit(still || filmTimeNow(), glows, still ? tallRestPlace() : orbitPlace());
     glowDrawn = true;
   };
 
@@ -737,6 +740,8 @@
         drag.moved = true;
         /* From the rest still (the opening's or a way-out film's last frame) to the orbit film on that same frame. */
         if (restOnFlight) leaveRestStill();
+        /* from the upright still: the orbit put on the still's own angle first, so the turn starts from the view on screen */
+        if (tallRestOn) { if (tallRestTime() != null) holdAt(tallRestTime()); setTallRest(false, 260); }
         app.classList.add('dragging');
         setHover(null);
         if (orbitTour.on) orbitTour.paused = true;
@@ -886,6 +891,49 @@
     const h = a.h / r[3];
     return { x: a.x - r[0] * w, y: a.y - r[1] * h, w, h };
   };
+  /* Upright phones rest on the upright films' first frame (flights.tall.rest, owner 12-20: "make the resting angle the
+     same as the end point of the transition just for the phone"): a still square on to the front, under the films and
+     over the orbit, with the floors lit and picked through its own camera (flights.tall.restCamera). A drag fades it
+     away to the orbit, which turns from its own rest angle. */
+  const tallScreen = () => !!(flights && flights.tall && flights.tall.rest && flights.tall.restCamera && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })();
+  let tallRestImg = null;
+  let tallRestOn = false;
+  const tallRestPlace = () => coverPlace(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
+  const tallRestCam = () => (tallRestOn ? { ...flights.tall.restCamera, aspect: (flights.tall.restWidth || 900) / (flights.tall.restHeight || 1600), full: [flights.tall.restWidth || 900, flights.tall.restHeight || 1600] } : null);
+  /* the orbit film's time on the same angle (restCamera.orbitTime): the orbit waits there under the still, so a drag
+     turns the house on from the very view on screen */
+  const tallRestTime = () => (flights && flights.tall && flights.tall.restCamera && flights.tall.restCamera.orbitTime) || null;
+  const placeTallRest = () => {
+    if (!tallRestImg) return;
+    const at = tallRestPlace();
+    Object.assign(tallRestImg.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
+  };
+  const setTallRest = (on, ms = 0) => {
+    on = !!on && tallScreen();
+    if (on && !tallRestImg) {
+      tallRestImg = Object.assign(document.createElement('img'), { className: 'tall-rest', alt: '', decoding: 'async', src: flights.tall.rest });
+      tallRestImg.setAttribute('aria-hidden', 'true');
+      Object.assign(tallRestImg.style, { position: 'absolute', pointerEvents: 'none', opacity: '0' });
+      flightBox.before(tallRestImg);
+    }
+    if (on === tallRestOn && (!tallRestImg || tallRestImg.style.opacity === (on ? '1' : '0'))) return;
+    tallRestOn = on;
+    if (!tallRestImg) return;
+    placeTallRest();
+    tallRestImg.style.transition = ms ? `opacity ${ms}ms ease` : 'none';
+    tallRestImg.style.opacity = on ? '1' : '0';
+    glows.fill(0);
+    glowTargets.fill(0);
+    drawGlow();
+  };
+  /* The rest view put up as the upright still: the film's still over it (the opening's last frame) faded away. */
+  const toTallRest = (ms) => {
+    if (!tallScreen()) return;
+    setTallRest(true);
+    if (tallRestTime() != null) holdAt(tallRestTime());
+    if (!flightBox.hidden) fadeOffFlight(ms);
+  };
+  addEventListener('resize', () => { if (tallRestOn && !tallScreen()) setTallRest(false); else placeTallRest(); });
   const placeFlight = (at) => {
     const tall = isTall(flightVideo.dataset.src);
     const w = tall ? flights.tall.width : flights.width || 1600;
@@ -1070,8 +1118,12 @@
     pending = 0;
     const near = nearestFlight(level);
     await Promise.all([planImage(f), near && loadFlight(inFilm(near.item))]);
+    const tallIn = !!near && isTall(inFilm(near.item));
     if (near) {
-      if (!REST || (orbitLive && !restOnFlight)) await glideTo(near.by);
+      /* an upright film starts on the front view (the still's angle): the orbit glides there instead, unless the still
+         is up already */
+      if (tallIn && tallRestTime() != null) { if (!tallRestOn && orbitLive && !restOnFlight) { let by = (((tallRestTime() - filmTimeNow()) % duration()) + duration()) % duration(); if (by > duration() / 2) by -= duration(); await glideTo(by); } }
+      else if (!REST || (orbitLive && !restOnFlight)) await glideTo(near.by);
       /* The lit floor off at once as the flight starts (no live glow drawn under the film). */
       glows.fill(0);
       glowTargets.fill(0);
@@ -1082,17 +1134,17 @@
          stays up under the film while the film fades in over it for 260 ms, instead of cutting to the film (2026-12-09,
          the jump going into a floor). */
       tallRect = near.item.tallPlanRect || null;
-      const goingTall = isTall(inFilm(near.item));
+      const goingTall = tallIn;
       const ok = await playFlight(inFilm(near.item), {
         moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
         /* an upright film starts square on to the front (owner 12-20), not on the rest view's angle: a longer dissolve */
-        dissolve: goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS,
+        dissolve: goingTall && !tallRestOn && tallRestTime() == null ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS,
         onFirst: () => {
           setMode('moving');
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
-          setTimeout(() => { frameBox.style.visibility = ''; }, (goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS) + 40);
+          setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, (goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS) + 40);
         },
       });
       if (ok) {
@@ -1118,7 +1170,7 @@
      film on the frame that flight ends on, so leaving starts at once with nothing to wait for. */
   const readyWayOut = (item) => {
     if (!item || !item.out) return;
-    holdAt(item.endTime);
+    holdAt(useTall() && item.outTall && tallRestTime() != null ? tallRestTime() : item.endTime);
     loadFlight(outFilm(item));
   };
   /* Back in the orbit: the lit floor and the tip as they are, the turn picking up as the live orbit does (startOrbit). */
@@ -1148,7 +1200,7 @@
     closeRoomCard();
     if (item && item.out) {
       /* The orbit waits, hidden, on the frame the flight ends on (put there when the plan opened). */
-      const holding = holdAt(item.endTime);
+      const holding = holdAt(useTall() && item.outTall && tallRestTime() != null ? tallRestTime() : item.endTime);
       /* Hurried (the Orbit button, 1 / ORBIT_HURRY of the time): its own 60 fps copy, made of the frames a 60 Hz screen
          would show at that pace (tools\make-hurried.py), played at normal speed (2026-12-10, owner: the way out "drops
          frames": the 60 fps film played 1.67 times as fast showed about 3 of every 5 frames, unevenly). */
@@ -1181,7 +1233,7 @@
         backInOrbit(clamp((item.endSpeed || 0) / (item.fullSpeed || 1), 0, 1));
         await frame();
         /* an upright film ends square on to the front, the orbit is on the rest view's angle: faded off, longer */
-        if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
+        if (tallOut && tallScreen()) { setTallRest(true); hideFlight(); } else if (tallOut) fadeOffFlight(TALL_DISSOLVE_MS); else if (splat) fadeOffFlight(); else hideFlight();
         setPlanFill(null, 0);
         busy = false;
         syncOrbitButton();
@@ -1235,7 +1287,7 @@
      rather than cutting, so the change of film does not blink (owner 12-18). */
   const leaveRestStill = () => {
     restOnFlight = false;
-    if (flights && flights.opening) shownTime = flights.opening.endTime;
+    if (flights && flights.opening && !tallRestOn) shownTime = flights.opening.endTime;
     const token = flightToken;
     const fade = flightBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
     fade.onfinish = () => { fade.cancel(); if (token === flightToken && !restOnFlight) hideFlight(); };
@@ -1393,7 +1445,7 @@
     holdQuiet(false);
     speed = 0;
     await frame();
-    if (REST) { restOnFlight = true; shownTime = o.endTime; } else hideFlight();
+    if (REST) { restOnFlight = true; shownTime = o.endTime; toTallRest(700); } else hideFlight();
     resumeAt = performance.now() + RESUME_MS;
     busy = false;
     openingOver = true;
@@ -1422,6 +1474,7 @@
       }
       restOnFlight = true;
       shownTime = o.endTime;
+      toTallRest(0);
     } else {
       if (o) await holdAt(o.endTime);
       hideFlight();
@@ -2314,7 +2367,7 @@
     keepRest,
     /* Back at the house after a floor: the orbit film held on the rest view's frame (until the floor films are re-made
        to end there themselves). */
-    holdRest: () => { if (REST && orbitLive && !restOnFlight) return Promise.resolve(); if (REST) { shownTime = flights && flights.opening ? flights.opening.endTime : 0; return Promise.resolve(); } if (restOnFlight || !flights || !flights.opening) return Promise.resolve(); shownTime = flights.opening.endTime; return holdAt(flights.opening.endTime); },
+    holdRest: () => { if (tallRestOn && tallRestTime() != null) return holdAt(tallRestTime()); if (REST && orbitLive && !restOnFlight) return Promise.resolve(); if (REST) { shownTime = flights && flights.opening ? flights.opening.endTime : 0; return Promise.resolve(); } if (restOnFlight || !flights || !flights.opening) return Promise.resolve(); shownTime = flights.opening.endTime; return holdAt(flights.opening.endTime); },
     opening: {
       toFacade: openingToFacade,
       rise: openingRise,
@@ -2831,7 +2884,7 @@
       };
       window.SiteOrbitReady = (async () => {
         const firstUrl = await films;
-        const restAt = flights && flights.opening ? flights.opening.endTime : 0;
+        const restAt = tallRestOn && tallRestTime() != null ? tallRestTime() : flights && flights.opening ? flights.opening.endTime : 0;
         if (splat) {
           await window.SiteLiveReady;
           scrubRange.max = String(Math.round(duration() * orbit.fps) - 1);
@@ -2841,7 +2894,7 @@
         } else await filmsUp(firstUrl, restAt);
         if (REST) {
           /* Up only when the rest view shows the opening's or a way-out film's last frame (the swap is at a drag). */
-          shownTime = flights && flights.opening ? flights.opening.endTime : shownTime;
+          shownTime = tallRestOn && tallRestTime() != null ? tallRestTime() : flights && flights.opening ? flights.opening.endTime : shownTime;
           orbitLive = true;
           window.SiteOrbitLive = true;
         }

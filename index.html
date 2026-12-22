@@ -161,7 +161,7 @@
 <script src="site-data.js?v=20261219pe"></script>
 <script src="walkthrough.js?v=20261219pe"></script>
 <script src="guide.js?v=20261219pe"></script>
-<script src="app.js?v=20261220td"></script>
+<script src="app.js?v=20261222a"></script>
 <script>window.SiteStartGate = true; /* the sound starts only after the visitor's first tap (ui.js) */</script>
 <!-- The floor plan minimap in rooms (back 2026-12-17, owner: "bring back the mini map"), in the new colours (ui.css). -->
 <script src="minimap.js?v=20261219pe"></script>
@@ -173,7 +173,7 @@
      (owner 12-17: the first screen must come up as fast as before); app.js picks it up through window.Live3DReady. -->
 <script>
 window.Live3DReady = new Promise((done) => {
-  const list = ['https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js', 'live3d.js?v=20261220c'];
+  const list = ['https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js', 'live3d.js?v=20261222a'];
   list.forEach((src, i) => {
     const s = Object.assign(document.createElement('script'), { src, async: false });
     if (i === list.length - 1) { s.onload = () => done(window.Live3D || null); s.onerror = () => done(null); }

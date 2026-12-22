@@ -333,6 +333,25 @@
     return camera;
   };
 
+  /* A still's own camera (owner 12-20: upright phones rest on the upright films' first frame, square on to the front):
+     { pos: [x, y, z], look: [x, y, z], fov (vertical, degrees), aspect }. drawOrbit and pickOrbit take one in place of a
+     film time. */
+  const lookAt = new THREE.Vector3();
+  const camOf = (t) => {
+    if (!t || typeof t !== 'object') return orbitCamera(t);
+    camera.fov = t.fov;
+    camera.aspect = t.aspect;
+    camera.position.set(t.pos[0], t.pos[1], t.pos[2]);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(lookAt.set(t.look[0], t.look[1], t.look[2]));
+    /* offset: the lens shift [x, y] in pixels of a full frame [w, h] (the orbit's centring slide) */
+    if (t.offset && t.full) camera.setViewOffset(t.full[0], t.full[1], t.offset[0], t.offset[1], t.full[0], t.full[1]);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return camera;
+  };
+
   /* ---------- The lit floor (tour.js paintShell, paintGlass, fitFloorOutline) ---------- */
   const goldLinear = new THREE.Color(GOLD);
   const glowScenes = floors.map(() => null);
@@ -560,7 +579,7 @@
   const drawOrbit = (t, glows, rect) => {
     if (!renderer || !table) return false;
     placeOver(rect);
-    const cam = orbitCamera(t);
+    const cam = camOf(t);
     renderer.setRenderTarget(null);
     renderer.clear(true, true, true);
     if (!glows.some((g) => g > 0.001)) { bandPen.clearRect(0, 0, bandCanvas.width, bandCanvas.height); return true; }
@@ -591,7 +610,7 @@
   const allHits = () => floors.flatMap((floor) => floor.hits);
   const pickOrbit = (u, v, t) => {
     if (!table || u < 0 || v < 0 || u > 1 || v > 1) return null;
-    const cam = orbitCamera(t);
+    const cam = camOf(t);
     raycaster.setFromCamera({ x: u * 2 - 1, y: 1 - v * 2 }, cam);
     const [hit] = raycaster.intersectObjects(allHits(), false);
     return hit ? hit.object.userData.floor : null;

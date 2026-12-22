@@ -116,6 +116,13 @@
     visitSub: ['نتواصل معك لتنسيق الموعد', 'We will contact you to arrange a time'],
     name: ['الاسم', 'Name'],
     phone: ['رقم الجوال', 'Mobile number'],
+    visitWhen: ['متى ترغب بالزيارة؟', 'When would you like to visit?'],
+    whenDay: ['خلال يوم', 'Within a day'],
+    whenWeek: ['خلال أسبوع', 'Within a week'],
+    whenTwoWeeks: ['خلال أسبوعين', 'Within two weeks'],
+    whenMonth: ['خلال شهر', 'Within a month'],
+    needWhen: ['اختر موعد الزيارة', 'Please choose when to visit'],
+    sendIn: (s) => [`يمكنك الإرسال بعد ${s} ث`, `You can send again in ${s} s`],
     send: ['إرسال الطلب', 'Send request'],
     cancel: ['إلغاء', 'Cancel'],
     sending: ['جاري الإرسال…', 'Sending…'],
@@ -1998,7 +2005,31 @@
       el.querySelector('[data-x="plan"]').addEventListener('click', () => { closeSheet(); openPlanFromRoom(); });
     });
   };
-  let visitSent = false;
+  /* Visit requests (owner 12-22: "make the book visit functional"): name, mobile number and when to visit, all needed, one
+     request every ten seconds, sent on to the owner's inbox by FormSubmit (the site has no server of its own). VISIT_TO is
+     the private name FormSubmit gives for the inbox, so the address itself is not in the page. */
+  const VISIT_TO = 'cdccec4b6512acee772f030b536bb25e';
+  const VISIT_EVERY_MS = 10000;
+  const VISIT_WHEN = [['day', 'whenDay', 'Within a day'], ['week', 'whenWeek', 'Within a week'], ['two-weeks', 'whenTwoWeeks', 'Within two weeks'], ['month', 'whenMonth', 'Within a month']];
+  let visitAt = 0;
+  const visitWait = () => clamp(VISIT_EVERY_MS - (Date.now() - (visitAt || Number(store.get('wareef-visit-at')) || 0)), 0, VISIT_EVERY_MS);
+  const plainDigits = (text) => text.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
+  const sendVisit = async (state) => {
+    const site = window.SITE || (typeof SITE !== 'undefined' ? SITE : null);
+    const when = VISIT_WHEN.find(([key]) => key === state.when)[2];
+    const response = await fetch(window.SiteVisitEndpoint || `https://formsubmit.co/ajax/${VISIT_TO}`, {
+      method: 'POST',
+      /* FormSubmit is switched on per page address: always the site's own, without ?tour= and the like */
+      referrer: location.origin + location.pathname.replace(/index\.html$/, ''),
+      referrerPolicy: 'unsafe-url',
+      signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ _subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, _template: 'table', _honey: state.honey, Name: state.name, Phone: state.phone, 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
+    });
+    /* it answers 200 with success "false" when it did not pass the request on */
+    const answer = await response.json().catch(() => null);
+    return response.ok && !!answer && String(answer.success) === 'true';
+  };
   const hasContact = () => !!(CONTACT.whatsapp || CONTACT.phone);
   const contactLinks = (state) => {
     if (!hasContact()) return '';
@@ -2006,8 +2037,9 @@
     return `<div style="display:flex;gap:10px">${CONTACT.whatsapp ? `<a class="wx-main" style="flex:1;text-decoration:none" href="https://wa.me/${CONTACT.whatsapp}?text=${text}" target="_blank" rel="noopener">${t('whatsapp')}</a>` : ''}${CONTACT.phone ? `<a class="wx-main" style="flex:1;text-decoration:none;background:#dce6e9;color:#1c2a31" href="tel:${CONTACT.phone}">${t('call')}</a>` : ''}</div>`;
   };
   const showVisit = () => {
-    const state = { name: '', phone: '', status: visitSent ? 'sent' : '', error: '' };
-    openSheet((el) => {
+    const state = { name: '', phone: '', when: '', honey: '', status: '', error: '' };
+    let mine = null;
+    mine = openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-visit-title');
       if (state.status === 'sent') {
         el.innerHTML = `<h2 id="wx-visit-title">${t('visitTitle')}</h2><p class="wx-msg is-good" role="status">${t('sent')}</p>
@@ -2019,7 +2051,11 @@
         <form data-x="form" novalidate style="display:flex;flex-direction:column;gap:12px">
           <label class="wx-field">${t('name')}<input name="name" autocomplete="name" required maxlength="80" value=""></label>
           <label class="wx-field">${t('phone')}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" dir="ltr" value=""></label>
-          <p class="wx-msg${state.status === 'failed' || state.error ? ' is-bad' : ''}" data-x="msg" role="status" aria-live="polite" tabindex="-1">${state.error || (state.status === 'failed' ? (hasContact() ? t('failedContact') : t('failed')) : '')}</p>
+          <fieldset class="wx-field wx-when" aria-describedby="wx-visit-msg"><legend>${t('visitWhen')}</legend>
+            <div class="wx-when-row">${VISIT_WHEN.map(([key, label]) => `<label><input type="radio" name="when" value="${key}" required><span>${t(label)}</span></label>`).join('')}</div>
+          </fieldset>
+          <input name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" class="wx-trap">
+          <p id="wx-visit-msg" class="wx-msg${state.status === 'failed' || state.error ? ' is-bad' : ''}" data-x="msg" role="status" aria-live="polite" tabindex="-1">${state.error || (state.status === 'failed' ? (hasContact() ? t('failedContact') : t('failed')) : '')}</p>
           ${state.status === 'failed' ? contactLinks(state) : ''}
           <button class="wx-main" type="submit" data-x="send">${state.status === 'failed' ? t('retry') : t('send')}</button>
           <button class="wx-text" type="button" data-x="cancel">${t('cancel')}</button>
@@ -2027,31 +2063,48 @@
       const form = el.querySelector('[data-x="form"]');
       form.elements.name.value = state.name;
       form.elements.phone.value = state.phone;
+      form.elements.when.value = state.when;
+      const sendBtn = el.querySelector('[data-x="send"]');
+      const sendText = sendBtn.textContent;
+      const countDown = () => {
+        if (!sendBtn.isConnected || sending) return;
+        const left = Math.ceil(visitWait() / 1000);
+        sendBtn.disabled = left > 0;
+        sendBtn.textContent = left > 0 ? t('sendIn', num(left)) : sendText;
+        if (left > 0) setTimeout(countDown, 250);
+      };
+      let sending = false;
+      countDown();
+      form.addEventListener('change', () => { form.querySelector('.wx-when').removeAttribute('data-bad'); });
       if (state.status === 'failed') setTimeout(() => { const m = el.querySelector('[data-x="msg"]'); if (m) m.focus({ preventScroll: true }); }, 80);
       el.querySelector('[data-x="cancel"]').addEventListener('click', () => { closeSheet(); showEnd(); });
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (sending || visitWait() > 0) return;
         state.name = form.elements.name.value.trim();
-        state.phone = form.elements.phone.value.trim();
-        const digits = state.phone.replace(/[^\d٠-٩+]/g, '');
+        state.phone = plainDigits(form.elements.phone.value.trim());
+        state.when = form.elements.when.value;
+        state.honey = form.elements.website.value;
+        const digits = state.phone.replace(/\D/g, '');
+        const phoneOk = digits.length >= 8 && digits.length <= 15 && /^[+\d\s().-]+$/.test(state.phone);
         form.elements.name.setAttribute('aria-invalid', String(!state.name));
-        form.elements.phone.setAttribute('aria-invalid', String(digits.length < 8));
+        form.elements.phone.setAttribute('aria-invalid', String(!phoneOk));
+        form.querySelector('.wx-when').toggleAttribute('data-bad', !state.when);
         const msg = el.querySelector('[data-x="msg"]');
-        if (!state.name) { msg.textContent = t('needName'); msg.className = 'wx-msg is-bad'; form.elements.name.focus(); return; }
-        if (digits.length < 8) { msg.textContent = t('needPhone'); msg.className = 'wx-msg is-bad'; form.elements.phone.focus(); return; }
-        const send = el.querySelector('[data-x="send"]');
-        send.disabled = true;
-        send.textContent = t('sending');
+        const wrong = (text, field) => { msg.textContent = text; msg.className = 'wx-msg is-bad'; field.focus(); };
+        if (!state.name) { wrong(t('needName'), form.elements.name); return; }
+        if (!phoneOk) { wrong(t('needPhone'), form.elements.phone); return; }
+        if (!state.when) { wrong(t('needWhen'), form.elements.when[0]); return; }
+        sending = true;
+        visitAt = Date.now();
+        store.set('wareef-visit-at', visitAt);
+        sendBtn.disabled = true;
+        sendBtn.textContent = t('sending');
         msg.textContent = '';
         let ok = false;
-        try {
-          const site = window.SITE || (typeof SITE !== 'undefined' ? SITE : null);
-          const response = await fetch(window.SiteVisitEndpoint || '/api/visits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: state.name, phone: state.phone, homes: [site ? site.name : 'Wareef A28'], room: W() && W().room, lang: ar() ? 'ar' : 'en', at: new Date().toISOString() }) });
-          ok = response.ok;
-        } catch (error) { ok = false; }
+        try { ok = await sendVisit(state); } catch (error) { ok = false; }
         state.status = ok ? 'sent' : 'failed';
-        if (ok) visitSent = true;
-        sheet.paint();
+        if (sheet === mine) sheet.paint();
       });
     });
   };

@@ -577,11 +577,8 @@ html.small .wx-label.is-go.is-picked { width: 19px; height: 19px; }
 .wx-pullout.is-armed svg { animation: wx-pull-pop 0.22s ease-out; }
 .wx-pullout.is-armed span { background: #fff; color: #24343c; }
 @keyframes wx-pull-pop { 0% { transform: scale(1); } 50% { transform: scale(1.18); } 100% { transform: scale(1); } }
-/* The room window grows where it stands (owner 12-19: "starts at the top left corner then moves"): the opening animation
-   no longer overrides its placing transform. */
-.wx-dotpop { animation: wx-dotpop-in 0.18s ease-out; transform-origin: 50% 100%; }
-.wx-dotpop.is-side { transform-origin: 50% 50%; }
-@keyframes wx-dotpop-in { from { opacity: 0; scale: 0.85; } to { opacity: 1; scale: 1; } }
+/* The room window grows out of its button and back into it: ui.js popMotion moves it, so no animation here (owner 12-22). */
+.wx-dotpop { animation: none; transform-origin: 50% 50%; }
 
 /* Accent is steel blue now (owner 12-19 picked #5E8FA6 over yellow): white words and dots on it */
 .wx-mid.is-call, .wx-mid.is-first, .wx-menu button[aria-current="true"], .wx-second:hover, .wx-label.is-go.is-hot, .wx-label.is-go:hover { color: #fff; }

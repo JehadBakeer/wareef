@@ -704,6 +704,7 @@
      camera flies, placed for each frame as that frame goes up (so the slide and the picture never drift apart). It is
      shown only from its first frame on, and onFirst runs then, so the hand-over never shows a gap or a black frame. */
   let flightToken = 0;
+  let flightCut = 0; // the flight Next asked to end at once
   let flightByHand = null; // a film turned frame by frame: { at, since }
   /* No quiet loading (stop pictures readied for a plan) while a flight or floor switch plays (2026-12-10, smoothness). */
   const holdQuiet = (on) => { if (window.Walkthrough) Walkthrough.hold = on; };
@@ -727,14 +728,27 @@
     const from = () => (tall ? (toPlan ? tallOrbitPlace() : tallPlanPlace()) : placeOf(fromAt, toPlan ? orbitPlace : planPlace));
     const to = () => (tall ? (toPlan ? tallPlanPlace() : tallOrbitPlace()) : placeOf(toAt, toPlan ? planPlace : orbitPlace));
     placeFlight(from());
-    flightBox.style.opacity = '0';
+    flightBox.style.opacity = '0.004'; // not 0: a phone may not draw a film it takes for unseen
     flightBox.hidden = false;
     let first = true;
     let slideKey = '';
     let over = false;
     let lastFrameAt = performance.now();
+    /* The film counts as played only once it has been on screen for most of its length (2026-12-22, owner: "it still skips
+       the film sometimes, into and out both"): its clock can run ahead of the first picture a phone draws, or jump to the
+       end, and the plan then came up with no move seen. Late to show, it goes back to its start; over too soon, it plays
+       again, the second time frame by frame. Next (finishMove) still ends it at once. */
+    let seen = 0;
+    let seenAt = 0;
+    let rewound = false;
+    let replays = 0;
     const showFrame = (now, meta, slack) => {
       lastFrameAt = now;
+      if (first && !rewound && flightCut !== token && meta.mediaTime > startAt + 0.15 * rate) {
+        rewound = true;
+        flightVideo.currentTime = startAt;
+        return;
+      }
       const way = clamp((meta.mediaTime * fps) / moveFrames, 0, 1);
       const t = smoother(way);
       /* made again only if the screen changes size on the way */
@@ -773,7 +787,20 @@
       if (token === flightToken) { flightVideo.onended = null; if (good) placeFlight(to()); }
       done(good && token === flightToken);
     };
-    flightVideo.onended = () => finish(true);
+    const ended = () => {
+      if (over || token !== flightToken) return;
+      const length = ((flightVideo.duration - startAt) / rate) * 1000;
+      if (flightCut !== token && replays < 2 && seen < length * 0.6) {
+        replays += 1;
+        seen = 0;
+        slideKey = '';
+        flightVideo.currentTime = startAt;
+        if (replays === 2) { flightVideo.pause(); flightByHand = { at: startAt, since: performance.now() }; } else start();
+        return;
+      }
+      finish(true);
+    };
+    flightVideo.onended = ended;
     /* The move is never dropped for a hiccup (2026-12-22, owner: "sometimes it breaks and skips the into the floor
        animation"): a film the phone stops or refuses to start is started again, one whose frames it does not report is
        followed by its clock, and one it will not play at all is turned frame by frame. */
@@ -783,6 +810,8 @@
     const watch = (now) => {
       if (over) return;
       if (token !== flightToken) { finish(false); return; }
+      if (!first) seen += Math.min(now - (seenAt || now), 400);
+      seenAt = now;
       if (flightByHand) {
         const at = Math.min(flightByHand.at + ((now - flightByHand.since) / 1000) * rate, flightVideo.duration);
         if (!flightVideo.seeking) {
@@ -790,7 +819,8 @@
           showFrame(now, { mediaTime: flightVideo.currentTime, expectedDisplayTime: now }, 60);
           flightVideo.currentTime = at;
         }
-      } else if (flightVideo.ended) { finish(true); return; }
+      } else if (flightVideo.seeking) { /* on its way back to the start */ }
+      else if (flightVideo.ended) ended();
       else if (flightVideo.paused) {
         if (refusals >= 3) flightByHand = { at: flightVideo.currentTime, since: now };
         else if (now - askedAt > 60) start();
@@ -2098,9 +2128,10 @@
      false if none is under way. */
   const finishMove = () => {
     if (gliding) { gliding.ms = 1; return true; }
-    if (flightByHand) { flightByHand.since = -1e6; return true; }
+    if (flightByHand) { flightCut = flightToken; flightByHand.since = -1e6; return true; }
     const film = [flightVideo, ...switchVideos.values()].find((el) => !el.paused && !el.ended && el.duration);
     if (!film || !busy) return false;
+    if (film === flightVideo) flightCut = flightToken;
     film.currentTime = film.duration;
     return true;
   };

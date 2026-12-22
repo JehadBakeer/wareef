@@ -1144,6 +1144,18 @@
     view.style.opacity = String(to);
     fade.cancel();
   };
+  /* Upright phones: the turn to the front melts into the front still over its last part (2026-12-22, owner: "the reverse is
+     always smoother find out why"): an iPhone draws the turning 3D house only ~20 times a second, which showed most as the
+     turn slowed down. The film then starts from the still, which is its own first picture. */
+  const glideToFront = async (by) => {
+    const ms = glideMs(by);
+    const melt = Math.round(ms * 0.4);
+    const turned = glideTo(by);
+    if (tallRestImg) await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, ms * 0.6))]);
+    await new Promise((ok) => setTimeout(ok, Math.max(0, gliding ? gliding.start + ms * 0.6 - performance.now() : 0)));
+    setTallRest(true, melt);
+    await Promise.all([turned, new Promise((ok) => setTimeout(ok, melt))]);
+  };
   async function enterFloor(level) {
     if (busy || mode !== 'building') return;
     const f = plans.floors.find((item) => item.level === level);
@@ -1160,7 +1172,7 @@
     if (near) {
       /* an upright film starts on the front view (the still's angle): the orbit glides there instead, unless the still
          is up already */
-      if (tallIn && tallRestTime() != null) { if (!tallRestOn && orbitLive && !restOnFlight) { let by = (((tallRestTime() - filmTimeNow()) % duration()) + duration()) % duration(); if (by > duration() / 2) by -= duration(); await glideTo(by); } }
+      if (tallIn && tallRestTime() != null) { if (!tallRestOn && orbitLive && !restOnFlight) { let by = (((tallRestTime() - filmTimeNow()) % duration()) + duration()) % duration(); if (by > duration() / 2) by -= duration(); await glideToFront(by); } }
       else if (!REST || (orbitLive && !restOnFlight)) await glideTo(near.by);
       /* The lit floor off at once as the flight starts (no live glow drawn under the film). */
       glows.fill(0);
@@ -1173,16 +1185,20 @@
          the jump going into a floor). */
       tallRect = near.item.tallPlanRect || null;
       const goingTall = tallIn;
+      /* Off the still a short blend is enough: a long one laid the moving film over the standing house, a double picture. */
+      const dissolve = goingTall && tallRestOn ? 120 : goingTall && tallRestTime() == null ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS;
       const ok = await playFlight(inFilm(near.item), {
         moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
         /* an upright film starts square on to the front (owner 12-20), not on the rest view's angle: a longer dissolve */
-        dissolve: goingTall && !tallRestOn && tallRestTime() == null ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS,
+        dissolve,
         onFirst: () => {
           setMode('moving');
+          /* the 3D house draws nothing more under the film (it redrew itself at full size as the film set off) */
+          orbitRenderer.suspend();
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
-          setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, (goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS) + 40);
+          setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, dissolve + 40);
         },
       });
       if (ok) {

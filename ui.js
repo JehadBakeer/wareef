@@ -2282,7 +2282,9 @@
     /* The plan screen's light ground is put behind the film as it starts, while the film still covers the whole screen, so
        the sides are never dark round a shrinking film (2026-12-22, owner: "the sides are brown/black then the ui is white"). */
     if ((screen === 'rest' || screen === 'rise') && fl && fl.toPlan && !html.classList.contains('wx-plan-on')) planGround(true);
-    const early = (screen === 'rest' || screen === 'rise') && !!fl && fl.toPlan && fl.t > 0.6;
+    /* The tabs, card and buttons come in as the film settles, not in its fastest part, where building them made an iPhone
+       miss frames (2026-12-22; it was 0.6). */
+    const early = (screen === 'rest' || screen === 'rise') && !!fl && fl.toPlan && fl.t > 0.88;
     if (early && !root.classList.contains('wx-plan-early')) { root.classList.add('wx-plan-early'); planGround(true); }
     /* From the rest view into a floor (a floor clicked on the house, or a floor button): its plan, free. */
     if (screen === 'rest' && mode === 'floor' && !rising) {

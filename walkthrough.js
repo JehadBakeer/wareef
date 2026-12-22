@@ -1115,16 +1115,14 @@
     canvas.style.opacity = '1';
     setTimeout(() => { canvas.style.transition = ''; }, 220);
   };
-  /* Every move between rooms is a quick fade (2026-12-22, owner: "moving back and forth is tedious and repetative", "remove
-     the transtion make it a fade"), but for the Primary suite's ("keep the primary room", "all the others are fades"),
-     which keep their films (FILMED). The view on screen melts straight into the next stop, on the view its film would
-     have landed on; the old view is held as a copy over the canvas and fades. The other films stay in moves/ and in
-     tour.json, unread. */
-  const FILMED = ['primary'];
-  const hasFilm = (link) => FILMED.includes(link.from) || FILMED.includes(link.to);
+  /* Between rooms the films play, but for leaving bedrooms 02, 03 and 04, which is a quick fade (2026-12-22, owner on the
+     fades: "meant only the bedrooms in the first floor", "its one way then transitions"), as is any trip through several
+     stops. In a fade the view on screen melts straight into the next stop, on the view its film would have landed on; the
+     old view is held as a copy over the canvas and fades. The films not played stay in moves/ and in tour.json, unread. */
   /* One way (2026-12-22, owner: "bedrooms that are not the primary have no going back to the hall"): these bedrooms show no
      button back to the upper hall; the way on is Next or the floor plan. The guided tour still finds its way by the link. */
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
+  const hasFilm = (link) => !ONE_WAY.includes(link.from);
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
   const fadeTo = async (link) => {

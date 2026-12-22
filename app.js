@@ -782,6 +782,10 @@
   /* Plays a flight: its picture slides from where the orbit sits on the screen to where the plan does (or back), as the
      camera flies, placed for each frame as that frame goes up (so the slide and the picture never drift apart). It is
      shown only from its first frame on, and onFirst runs then, so the hand-over never shows a gap or a black frame. */
+  const sandBeside = (b, k = 0) => {
+    const c = `rgba(202, 169, 124, ${k})`;
+    flightBox.style.background = b && k > 0 ? `linear-gradient(${c}, ${c}) ${b.x}px ${b.y}px / ${b.w}px ${b.h}px no-repeat` : '';
+  };
   let flightToken = 0;
   let flightCut = 0; // the flight Next asked to end at once
   let flightByHand = null; // a film turned frame by frame: { at, since }
@@ -848,6 +852,9 @@
       window.SiteFlight = { toPlan: !!toPlan, t };
       if (onNear && t > 0.97) { onNear(); onNear = null; }
       if (fill) setPlanFill(null, toPlan ? clamp((t - 0.6) / 0.4, 0, 1) : clamp(1 - t / 0.4, 0, 1));
+      /* Beside the ground floor's films, their own sand (measured at their edges), so the plan's box is full as they land
+         on it whatever its shape (2026-12-22, owner: the plan is to "fit the whole ui box"). */
+      sandBeside(bigItem(src) && planView && planView.box, toPlan ? clamp((t - 0.7) / 0.2, 0, 1) : clamp(1 - t / 0.2, 0, 1));
       if (first) {
         first = false;
         waited();
@@ -921,7 +928,7 @@
   /* The upright films run 1.5 times as long (owner 12-22: "make the move slower"). */
   const peekSeconds = (src) => (isTall(src) ? 0.9 : 0.6);
   const flightRunning = () => !flightVideo.paused;
-  const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; flightVideo.pause(); flightVideo.onended = null; };
+  const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; sandBeside(null); flightVideo.pause(); flightVideo.onended = null; };
 
   /* The floor switches play from video elements of their own, one per film, loaded once and kept on their first frame
      (2026-12-07, owner: "it still freezes then shows the destination"): they used to borrow the flights' video, so every

@@ -623,3 +623,34 @@ html.site-waiting .wx-wait i { animation: wx-wait-turn 0.9s linear infinite; }
 @keyframes wx-wait-turn { to { transform: rotate(360deg); } }
 /* with less motion asked for, the ring still turns (it is the only sign that something is coming), slowly */
 @media (prefers-reduced-motion: reduce) { html.site-waiting .wx .wx-wait i { animation: wx-wait-turn 2.4s linear infinite !important; } }
+
+/* ---------- Quiet buttons on the floor plan (2026-12-22, owner: "buttons on the floor plan are too in the face"): the room
+   names are small and light, with no border or dot, and only fill when pointed at or pressed; the floors, the way back and
+   the zoom are smaller and let the plan show through. What can be pressed stays as large as it was (::after). ---------- */
+html:not(.small) .wx .wx-label.is-go { min-height: 26px; padding: 0 10px; gap: 0; border: 0; border-radius: 9px; font-size: 12.5px; font-weight: 700; color: #24343c; background: rgba(251, 244, 235, 0.74); box-shadow: none; overflow: visible; transition: background 0.2s ease, color 0.2s ease; }
+html:not(.small) .wx .wx-label.is-go::before { display: none; }
+html:not(.small) .wx .wx-label.is-go::after { content: ''; position: absolute; inset: -7px -4px; }
+html:not(.small) .wx .wx-label.is-go.is-hot, html:not(.small) .wx .wx-label.is-go:focus-visible { background: #24343c; color: #fff; }
+@media (hover: hover) { html:not(.small) .wx .wx-label.is-go:hover { background: #24343c; color: #fff; } }
+html.small .wx .wx-label.is-go:not(.is-picked) { width: 13px; height: 13px; border-width: 1px; background: rgba(36, 52, 60, 0.55); box-shadow: none; }
+html.small .wx .wx-label.is-go:not(.is-picked)::before { width: 4px; height: 4px; }
+html.small .wx .wx-label.is-go:not(.is-picked)::after { inset: -16px; }
+.wx .wx-plan .wx-tabs { padding: 3px; gap: 2px; background: rgba(36, 52, 60, 0.5); box-shadow: none; }
+.wx .wx-plan .wx-tabs button { min-height: 34px; font-size: 13.5px; }
+.wx .wx-plan:not(.is-side) .wx-tabs { max-width: 300px; margin-inline: auto; }
+html.small .wx .wx-plan .wx-tabs button { min-height: 38px; }
+.wx .wx-housebtn, .wx.wx-cardpad .wx-housebtn { min-height: 36px; padding: 0 13px; font-size: 13px; color: #24343c; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
+.wx.wx-cardpad .wx-housebtn.is-gutter { min-height: 44px; padding: 6px 8px; font-size: 11px; }
+@media (hover: hover) { .wx .wx-housebtn:hover { background: #24343c; color: #fff; } }
+.wx .wx-zoom, .wx.wx-cardpad .wx-zoom { height: 38px; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
+.wx .wx-zoom button { height: 38px; width: 44px; }
+.wx .wx-zoom button svg { width: 15px; height: 15px; }
+.wx .wx-zoom button + button { border-inline-start-color: rgba(36, 52, 60, 0.16); }
+.wx .wx-whole, .wx.wx-cardpad .wx-whole { min-height: 38px; padding: 0 14px; font-size: 12.5px; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
+/* the start point and its name, and the tour button under the plan, quieter with the rest */
+.wx .wx-marks [data-el="ring"] { r: 10px; stroke-width: 1.5px; fill: rgba(36, 52, 60, 0.1); }
+.wx .wx-marks [data-el="dot"] { r: 5px; stroke-width: 2px; }
+.wx .wx-plan > [data-el="markLabel"] { min-height: 24px !important; padding: 0 10px !important; font-size: 12px !important; font-weight: 700; color: #24343c; background: rgba(251, 244, 235, 0.74) !important; box-shadow: none; border-radius: 9px; }
+.wx .wx-plan .wx-plan-foot:not(.is-sheet) .wx-main { width: auto; min-width: 200px; min-height: 44px; margin-inline: auto; padding: 0 22px; font-size: 15px; box-shadow: none; }
+.wx .wx-dotpop { border: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
+.wx .wx-dotpop::after { border: 0; bottom: -6px; }

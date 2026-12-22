@@ -2150,6 +2150,8 @@
   };
   $.imagesBtn.addEventListener('click', () => (imagesOpen ? closeImages() : openImages()));
   $.imagesClose.addEventListener('click', () => closeImages());
+  /* A click beside the image closes them too (2026-12-22, owner); not one between the small pictures, a near miss. */
+  $.images.addEventListener('click', (event) => { if (!event.target.closest('img, button, h2, .wx-images-thumbs')) closeImages(); });
 
   /* ---------- Sheets: the end, the visit request, the welcome back (board 9) ---------- */
   let sheet = null;

@@ -2008,7 +2008,7 @@
   /* Visit requests (owner 12-22: "make the book visit functional"): name, mobile number and when to visit, all needed, one
      request every ten seconds, sent on to the owner's inbox by Web3Forms (the site has no server of its own; FormSubmit was
      tried first and did not answer). VISIT_KEY is made to be public; the owner's address is not in the page. */
-  const VISIT_KEY = '';
+  const VISIT_KEY = '9ef09ade-b918-4102-b6b1-bb92e147551d';
   const VISIT_EVERY_MS = 10000;
   const VISIT_WHEN = [['day', 'whenDay', 'Within a day'], ['week', 'whenWeek', 'Within a week'], ['two-weeks', 'whenTwoWeeks', 'Within two weeks'], ['month', 'whenMonth', 'Within a month']];
   let visitAt = 0;

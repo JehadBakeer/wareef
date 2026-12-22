@@ -3,7 +3,7 @@
    pdf"). The tour starts with one choice, the guide moves the visitor from scene to scene, and the visitor can take
    control at any moment:
      board 2   the descent with no controls, the front of the house held, one button: a tour round the villa,
-     board 3   (its 360 tour is gone: no orbit, owner 12-22) the house at rest,
+     board 3   (its 360 tour is gone) the house at rest, turned by hand,
      board 4   the floor's plan in a card (floor tabs, zoom, whole plan, the tour starts by itself), plan -> front door,
      board 5   the guided rooms (floor picker, details, room name, caption, progress, next | pause | previous | plan),
      board 6   pause or a drag hands the camera to the visitor; play takes it back to the guide's way, same moment,
@@ -56,6 +56,9 @@
     guided: ['ابدأ الجولة المرشدة', 'Start the guided tour'],
     restHint: ['مرّر على أي دور لتراه، واضغط لتدخله', 'Point at a floor to see it, click to go in'],
     restHintTouch: ['اضغط على دور لتراه، واضغط مرة أخرى لتدخله', 'Tap a floor to see it, tap again to go in'],
+    restHintOrbit: ['اسحب لتدوير المنزل، ومرّر على أي دور لتراه، واضغط لتدخله', 'Drag to turn the house, point at a floor to see it, click to go in'],
+    orbitLoading: ['جارٍ تحميل تدوير المنزل', 'Loading the turn'],
+    restHintOrbitTouch: ['اسحب لتدوير المنزل، واضغط على دور لتراه، ثم اضغط مرة أخرى لتدخله', 'Drag to turn the house, tap a floor to see it, tap again to go in'],
     freeNote: ['اختر غرفة لتدخلها، أو ابدأ جولة الدور', 'Pick a room to go in, or start the floor tour'],
     landFacts: [['فيلا وريف A28 في الرياض', 'Wareef A28 villa, Riyadh'], ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms, about 364 m² built'], ['مجلس، صالة عائلة وسطح بإطلالة', 'Majlis, family living and a roof terrace']],
     mute: ['بدون صوت', 'Mute'],
@@ -661,6 +664,9 @@
     await h.opening.skip();
     toRest();
   });
+  /* A drag before the 3D house is in: the hint says it is on its way. */
+  window.addEventListener('site-orbit-wanted', () => { if (screen === 'rest') { $.restHint.textContent = t('orbitLoading'); flashHint(); } });
+  window.addEventListener('site-orbit-live', () => { if (screen === 'rest') $.restHint.textContent = t(touch ? 'restHintOrbitTouch' : 'restHintOrbit'); });
   /* Fewer things on the rest view (owner 12-18: "too many UI elements"): the hint shows for a few seconds, then fades;
      the floors are picked on the house itself (the floor buttons stay in the page for keyboards and screen readers). */
   let hintTimer = 0;
@@ -671,7 +677,7 @@
   };
   const paintRest = () => {
     flashHint();
-    $.restHint.textContent = t(touch ? 'restHintTouch' : 'restHint');
+    $.restHint.textContent = t(window.SiteOrbitLive ? (touch ? 'restHintOrbitTouch' : 'restHintOrbit') : (touch ? 'restHintTouch' : 'restHint'));
     $.restFloors.innerHTML = '';
     [0, 1, 2].forEach((level) => {
       const b = document.createElement('button');

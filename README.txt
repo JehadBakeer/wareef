@@ -1,7 +1,7 @@
-2026-12-22 NO ORBIT (owner: "remove the orbit for good"): the house no longer turns. After the opening, and after leaving a
-floor, it rests on a still (ui/rest.jpg, ui/rest-phone.jpg; upright phones flights/phone/rest-tall.jpg). The orbit films,
-the Gaussian splat (splat/) and their code are gone; the last version with them is commit e9f4aa6. Everything below about
-the orbit film, its drag, scrub bar and seam is history.
+2026-12-22 THE ORBIT FILMS ARE GONE (owner): the house that turns is the 3D house (a Gaussian splat, splat/,
+docs/SPLAT-ORBIT.md), over a still (ui/rest.jpg, ui/rest-phone.jpg; upright phones flights/phone/rest-tall.jpg) that stands
+there until it is in, or on a device that cannot show it. There is no film fallback any more; the last version with the
+films is commit e9f4aa6. Everything below about the orbit film, its drag, scrub bar and seam is history.
 
 PROTOTYPE 4 (RENDERED)
 ======================

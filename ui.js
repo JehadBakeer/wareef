@@ -58,6 +58,8 @@
     restHintTouch: ['اضغط على دور لتراه، واضغط مرة أخرى لتدخله', 'Tap a floor to see it, tap again to go in'],
     restHintOrbit: ['اسحب لتدوير المنزل، ومرّر على أي دور لتراه، واضغط لتدخله', 'Drag to turn the house, point at a floor to see it, click to go in'],
     orbitLoading: ['جارٍ تحميل المنزل ثلاثي الأبعاد', 'Loading the 3D house'],
+    orbitFailed: ['تعذّر تحميل المنزل ثلاثي الأبعاد', 'The 3D house could not load'],
+    orbitAgain: ['إعادة المحاولة', 'Try again'],
     restHintOrbitTouch: ['اسحب لتدوير المنزل، واضغط على دور لتراه، ثم اضغط مرة أخرى لتدخله', 'Drag to turn the house, tap a floor to see it, tap again to go in'],
     freeNote: ['اختر غرفة لتدخلها، أو ابدأ جولة الدور', 'Pick a room to go in, or start the floor tour'],
     landFacts: [['فيلا وريف A28 في الرياض', 'Wareef A28 villa, Riyadh'], ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms, about 364 m² built'], ['مجلس، صالة عائلة وسطح بإطلالة', 'Majlis, family living and a roof terrace']],
@@ -260,7 +262,7 @@
       </div>
       <div class="wx-rest" data-el="rest">
         <p class="wx-rest-hint" data-el="restHint"></p>
-        <div class="wx-house-load" data-el="houseLoad" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span data-el="houseText"></span><span class="wx-load-track"><i class="wx-load-fill" data-el="houseFill"></i></span></div>
+        <div class="wx-house-load" data-el="houseLoad" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span data-el="houseText"></span><span class="wx-load-track"><i class="wx-load-fill" data-el="houseFill"></i></span><button class="wx-house-again" type="button" data-el="houseAgain"></button></div>
         <div class="wx-rest-floors" data-el="restFloors"></div>
         <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
       </div>
@@ -692,12 +694,19 @@
   window.addEventListener('site-orbit-wanted', () => { if (screen === 'rest') { $.restHint.textContent = t('orbitLoading'); flashHint(); } });
   window.addEventListener('site-orbit-live', () => { if (screen === 'rest') $.restHint.textContent = t(touch ? 'restHintOrbitTouch' : 'restHintOrbit'); });
   /* The 3D house still on its way (2026-12-22, owner: "show a progress bar for it so the user nows there should be
-     something"): a bar at the rest view until the house can be turned, or is not coming. */
+     something"): a bar at the rest view until the house can be turned. If it cannot be shown, that is said there, with a
+     button to try again (it used to leave the still picture without a word). */
   const paintHouse = () => {
     const k = window.SiteHouseProgress;
-    const on = !window.SiteOrbitLive && k !== null;
-    $.houseLoad.classList.toggle('is-gone', !on);
-    if (k === null) return;
+    $.houseLoad.classList.toggle('is-gone', !!window.SiteOrbitLive);
+    $.houseLoad.classList.toggle('is-failed', k === null);
+    if (k === null) {
+      $.houseText.textContent = t('orbitFailed');
+      $.houseAgain.textContent = t('orbitAgain');
+      $.houseLoad.setAttribute('aria-label', t('orbitFailed'));
+      $.houseLoad.removeAttribute('aria-valuenow');
+      return;
+    }
     const p = Math.round(clamp(k || 0, 0, 1) * 100);
     $.houseFill.style.width = `${p}%`;
     $.houseLoad.setAttribute('aria-valuenow', p);
@@ -705,6 +714,7 @@
     $.houseText.textContent = ar() ? `${t('orbitLoading')} ${num(p)}٪` : `${t('orbitLoading')} ${p}%`;
   };
   window.addEventListener('site-house-load', paintHouse);
+  $.houseAgain.addEventListener('click', () => window.dispatchEvent(new CustomEvent('site-house-again')));
   /* Fewer things on the rest view (owner 12-18: "too many UI elements"): the hint shows for a few seconds, then fades;
      the floors are picked on the house itself (the floor buttons stay in the page for keyboards and screen readers). */
   let hintTimer = 0;

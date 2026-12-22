@@ -296,7 +296,7 @@
     }
   };
   /* Plays a recording from one time to another (null = to its end), pausing with the guide. */
-  const say = async (token, file, from = 0, to = null) => {
+  const say = async (token, file, from = 0, to = null, cut = null) => {
     await ready(file);
     alive(token);
     const a = voiceFor(file);
@@ -317,6 +317,7 @@
       let last = performance.now();
       for (;;) {
         alive(token);
+        if (cut && cut()) break;
         const now = performance.now();
         if (paused) { if (!a.paused) a.pause(); last = now; await frame(); continue; }
         if (a.paused && !a.ended) {
@@ -475,7 +476,7 @@
     }
     if (h.mode === 'show' && W().room === part.from) {
       const keys = part.via || [part.stop];
-      const line = part.walkLine ? say(token, part.walkLine) : null;
+      const line = part.walkLine ? say(token, part.walkLine, 0, null, () => hurried) : null;
       const went = await W().travel(keys);
       if (line) await line;
       alive(token);
@@ -489,6 +490,9 @@
      for what happens through window.SiteGuide; the guide tells it what is going on with 'guide' events. */
   const emit = (type, detail = {}) => window.dispatchEvent(new CustomEvent('guide', { detail: { type, ...detail } }));
   const UI = () => window.SiteUIHooks || {};
+  /* On the way to a part (the move film, the plan's zoom, the floor's film), and whether Next asked to be there at once. */
+  let onWay = false;
+  let hurried = false;
   let current = -1;
   let single = false;
   let looking = 0;
@@ -506,6 +510,7 @@
     if (W()) W().paused = false;
     single = one;
     ended = false;
+    hurry(false);
     lock(true);
     sync();
     try {
@@ -514,8 +519,11 @@
         emit('part', { index: i, part: PARTS[i] });
         sync();
         const part = PARTS[i];
-        if (i === index && !continuing) await placeAt(token, part, keepView);
-        else await walkTo(token, part, PARTS[i - 1]);
+        onWay = true;
+        try {
+          if (i === index && !continuing) await placeAt(token, part, keepView);
+          else await walkTo(token, part, PARTS[i - 1]);
+        } finally { if (token === run) { onWay = false; hurry(false); } }
         emit('arrived', { index: i, part });
         await playPart(token, part, i === index ? Math.max(0, Math.min(part.steps.length - 1, fromStep | 0)) : 0);
         emit('part-done', { index: i, part });
@@ -524,6 +532,27 @@
       finish(token, true);
     } catch (error) {
       if (error !== STOP) { console.warn(error); finish(token); }
+    }
+  };
+  /* Next during a move (2026-12-22, owner: "if it's pressed during an animation skip to the next spot"): whatever is still
+     moving on the way to this part ends at once, and the guide begins there. */
+  const hurry = (on) => {
+    hurried = on;
+    if (UI().hurry) UI().hurry(on);
+  };
+  const finishWay = async () => {
+    if (hurried) return;
+    const token = run;
+    hurry(true);
+    if (paused) { paused = false; resuming = null; pausedView = null; if (W()) W().paused = false; sync(); }
+    /* one after another: a trip out to the plan and up a floor is several films */
+    let last = null;
+    while (token === run && onWay) {
+      const w = W();
+      const h = H();
+      if (w && w.busy && w.finishMove) w.finishMove();
+      else if (h && h.finishMove && performance.now() - (last || 0) > 250 && h.finishMove()) last = performance.now();
+      await frame();
     }
   };
   const finish = (token, natural = false) => {
@@ -668,6 +697,7 @@
     get paused() { return paused; },
     get resuming() { return !!resuming && !resumeCancelled; },
     get running() { return current >= 0; },
+    get onWay() { return onWay; },
     get skipPictures() { return skipPictures; },
     set skipPictures(value) { skipPictures = !!value; keepPref('wareef-pictures', skipPictures ? 'off' : 'on'); },
     get speed() { return speed; },
@@ -686,6 +716,7 @@
     toggle: () => (paused ? resume() : pause()),
     step(by) {
       if (current < 0) return;
+      if (by > 0 && onWay) { finishWay(); return; }
       const to = Math.max(0, Math.min(PARTS.length - 1, current + by));
       if (to === current) return;
       runFrom(to, { continuing: by > 0 && Math.abs(by) === 1 && PARTS[current] && PARTS[to].from === PARTS[current].stop });

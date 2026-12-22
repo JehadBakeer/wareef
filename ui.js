@@ -2006,27 +2006,24 @@
     });
   };
   /* Visit requests (owner 12-22: "make the book visit functional"): name, mobile number and when to visit, all needed, one
-     request every ten seconds, sent on to the owner's inbox by FormSubmit (the site has no server of its own). VISIT_TO is
-     the private name FormSubmit gives for the inbox, so the address itself is not in the page. */
-  const VISIT_TO = 'cdccec4b6512acee772f030b536bb25e';
+     request every ten seconds, sent on to the owner's inbox by Web3Forms (the site has no server of its own; FormSubmit was
+     tried first and did not answer). VISIT_KEY is made to be public; the owner's address is not in the page. */
+  const VISIT_KEY = '9ef09ade-b918-4102-b6b1-bb92e147551d';
   const VISIT_EVERY_MS = 10000;
   const VISIT_WHEN = [['day', 'whenDay', 'Within a day'], ['week', 'whenWeek', 'Within a week'], ['two-weeks', 'whenTwoWeeks', 'Within two weeks'], ['month', 'whenMonth', 'Within a month']];
   let visitAt = 0;
   const visitWait = () => clamp(VISIT_EVERY_MS - (Date.now() - (visitAt || Number(store.get('wareef-visit-at')) || 0)), 0, VISIT_EVERY_MS);
   const plainDigits = (text) => text.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
   const sendVisit = async (state) => {
+    if (state.honey) return true; // a robot filled the hidden box: nothing is sent
     const site = window.SITE || (typeof SITE !== 'undefined' ? SITE : null);
     const when = VISIT_WHEN.find(([key]) => key === state.when)[2];
-    const response = await fetch(window.SiteVisitEndpoint || `https://formsubmit.co/ajax/${VISIT_TO}`, {
+    const response = await fetch('https://api.web3forms.com/submit', {
       method: 'POST',
-      /* FormSubmit is switched on per page address: always the site's own, without ?tour= and the like */
-      referrer: location.origin + location.pathname.replace(/index\.html$/, ''),
-      referrerPolicy: 'unsafe-url',
-      signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
+      signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ _subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, _template: 'table', _honey: state.honey, Name: state.name, Phone: state.phone, 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
+      body: JSON.stringify({ access_key: VISIT_KEY, subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, from_name: 'Wareef website', Name: state.name, Phone: state.phone, 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
     });
-    /* it answers 200 with success "false" when it did not pass the request on */
     const answer = await response.json().catch(() => null);
     return response.ok && !!answer && String(answer.success) === 'true';
   };

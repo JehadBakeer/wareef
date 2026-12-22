@@ -3,6 +3,11 @@
 /* The house at rest, a still placed by app.js. */
 .orbit-frame { position: absolute; overflow: hidden; pointer-events: none; isolation: isolate; }
 .house-still { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* The 3D house (docs/SPLAT-ORBIT.md): its sky and its canvas over the still. */
+.orbit-frame .splat-sky { z-index: 2; pointer-events: none; }
+.orbit-frame .splat-canvas { z-index: 3; pointer-events: none; }
+.app[data-mode="building"] #view { cursor: grab; }
+.app.dragging #view { cursor: grabbing; }
 /* The plan's ground already blurred into a small picture (app.js bakeFill): no blur to redo each frame. */
 .plan-fill.baked { filter: none !important; }
 .app:not([data-mode="building"]) .orbit-frame { visibility: hidden; }

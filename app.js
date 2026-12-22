@@ -58,6 +58,8 @@
     $('unit').hidden = next !== 'floor';
     markersBox.hidden = next !== 'floor';
     if (next !== 'building') setHover(null);
+    /* only the scene on screen works (PERFORMANCE PHASE 01): the 3D house rests while a plan or a stop is up */
+    if (next === 'building') wakeHouse(); else if (next === 'floor' || next === 'show') restHouse();
     syncOrbitButton();
   };
   /* The Whole house view button hides at the orbit itself (tour.js goToOrbit). */
@@ -203,17 +205,70 @@
     if (planFill.style.opacity !== o) planFill.style.opacity = o;
   };
 
-  /* ---------- The house at rest: one still picture, the opening film's last frame ---------- */
+  /* ---------- The house: the 3D house (a Gaussian splat, splat/, docs/SPLAT-ORBIT.md) that turns under the hand, over one
+     still picture, the opening film's last frame, which stands there until the 3D house is in, or if it cannot be shown.
+     The old orbit films are gone (owner 12-22: "remove the orbit for good", "even the gaussian, I can't look around the
+     house": only the films were meant). ---------- */
   const houseStill = $('house-still');
   const frameBox = $('orbit-frame');
   const placeHouse = () => {
     if (!orbit) return;
     const at = orbitPlace();
     Object.assign(frameBox.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
+    if (splat) splat.resize();
   };
   const duration = () => orbit.seconds;
-  /* The rest view's place on the camera path (seconds along it), for the floor lights and the tip. */
+  let splat = null;
+  let splatShown = null;
+  let houseResting = false;
+  /* The angle on screen, as seconds along the full turn (duration() is once round). */
+  let shownTime = 0;
+  const wrapTime = (t) => ((t % duration()) + duration()) % duration();
+  /* The short way round from the angle on screen to angle t, in seconds along the turn. */
+  const wayTo = (t) => { const by = wrapTime(t - shownTime); return by > duration() / 2 ? by - duration() : by; };
+  const wakeHouse = () => { houseResting = false; if (splat) splat.resume(); };
+  const restHouse = () => { houseResting = true; if (splat) splat.suspend(); };
+  const showAngle = (t) => { if (splat) splat.setProgress(wrapTime(t) / duration()); };
+  const stopHouse = () => { if (splat) splat.play(0); };
+  /* The house still on angle t; done once that frame is on screen (or after 600 ms). */
+  const holdAt = (t) => new Promise((done) => {
+    shownTime = wrapTime(t);
+    if (!splat) { done(); return; }
+    stopHouse();
+    if (houseResting) { showAngle(shownTime); done(); return; }
+    let finished = false;
+    const end = () => { if (finished) return; finished = true; if (splatShown === end) splatShown = null; done(); };
+    splatShown = end;
+    showAngle(shownTime);
+    setTimeout(end, 600);
+  });
+  /* The turn by hand (owner, 2026-12-05 to 12-11): one stage height of drag is one whole turn; the house follows the hand
+     with a little ease and, let go or held still for HAND_STILL_MS, brakes to a stop in about half a second. */
+  const FPS = 60;
+  const turnFrames = () => Math.round(duration() * FPS);
+  const framesPerPixel = () => turnFrames() / Math.max(200, stageBox().height || 790);
+  const MAX_STEP_DEG = 5;
+  const COAST = 0.12;
+  const HAND_STILL_MS = 80;
+  const turn = { cur: 0, goal: 0, on: false, braking: true, movedAt: 0 };
+  const startTurn = () => {
+    if (turn.on) return;
+    stopHouse();
+    turn.cur = shownTime * FPS;
+    turn.goal = turn.cur;
+    turn.braking = true;
+    turn.on = true;
+  };
+  /* The slow turn by itself: 1.5 s after a drag or its coast, picking up over 2 s. */
+  const RESUME_MS = 1500;
+  const EASE_SECONDS = 2;
+  let speed = 0;
+  let resumeAt = 0;
+  let gliding = null;
+  /* The rest view's place on the turn (seconds along it). */
   const restTime = () => (flights && flights.opening ? flights.opening.endTime : 0);
+  /* The angle the picture on screen shows, for the floor lights and the tip. */
+  const viewTime = () => (splat ? shownTime : restTime());
 
   /* ---------- The floor pointed at: its glow, its tip and the leader line (tour.js setHoverFloor), drawn live ---------- */
   let live = window.Live3D || null; /* set once live3d.js is in (window.Live3DReady, loaded after the first screen) */
@@ -243,10 +298,10 @@
   /* The tip sits up and to the right of a dot on the floor's front corner, a fine line out to the box's bottom corner. */
   function placeTip() {
     if (hoverLevel === null) return;
-    let spot = liveOk ? live.tipOf(hoverLevel, restTime()) : null;
+    let spot = liveOk ? live.tipOf(hoverLevel, viewTime()) : null;
     if (!spot && orbit.tips && orbit.tips.length) {
       const n = orbit.tips.length;
-      const sample = orbit.tips[Math.round((restTime() / duration()) * n) % n];
+      const sample = orbit.tips[Math.round((viewTime() / duration()) * n) % n];
       spot = sample && sample[hoverLevel];
     }
     if (!spot) return;
@@ -271,7 +326,7 @@
     /* on the upright rest still, its own camera */
     const still = tallRestCam();
     const at = still ? tallRestPlace() : orbitPlace();
-    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, still || restTime());
+    return live.pickOrbit((clientX - box.left - at.x) / at.w, (clientY - box.top - at.y) / at.h, still || viewTime());
   };
   /* The lit floor drawn for the frame on screen (only while one glows or fades). */
   let glowDrawn = false;
@@ -280,22 +335,76 @@
     /* Not over another film (2026-12-12, owner: "the masks glitch when the guide highlights them"): during the opening
        drop, and any flight that is not the floor glide, the orbit film is held under the flight, so a glow drawn for the
        orbit's frame landed in the wrong place. It shows once the orbit is on screen again. */
-    const on = mode === 'building' && !busy && glows.some((g) => g > 0);
+    const on = (mode === 'building' || gliding) && !(busy && !gliding) && glows.some((g) => g > 0);
     if (!on) {
       if (glowDrawn) { live.clear(); glowDrawn = false; }
       return;
     }
     const still = tallRestCam();
-    live.drawOrbit(still || restTime(), glows, still ? tallRestPlace() : orbitPlace());
+    live.drawOrbit(still || viewTime(), glows, still ? tallRestPlace() : orbitPlace());
     glowDrawn = true;
   };
 
   let pointer = null;
   let drag = null;
   let last = performance.now();
+  /* Each frame the 3D house puts on screen: its angle noted, the lit floor and the tip moved with it. */
+  let houseFrames = 0;
+  const onHouseFrame = (progress) => {
+    if (splatShown) splatShown();
+    if (!(mode === 'building' || gliding)) return;
+    houseFrames += 1;
+    shownTime = wrapTime(progress * duration());
+    if (pointer && !drag && !busy && openingOver && houseFrames % 4 === 0) setHover(floorAt(pointer.x, pointer.y));
+    drawGlow();
+    placeTip();
+  };
+  /* A page out of sight: the slow turn stops, and eases in again on return. */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !orbit) return;
+    if (mode === 'building' && !busy && !gliding) { stopHouse(); speed = 0; resumeAt = performance.now() + RESUME_MS; }
+  });
+  const stepHouse = (now, dt) => {
+    if (gliding) {
+      /* The quick turn before a floor's film, eased, then held on its exact angle. */
+      const k = Math.min(1, (now - gliding.start) / gliding.ms);
+      if (k < 1) { showAngle(gliding.from + gliding.by * smoother(k)); return; }
+      const { to, done } = gliding;
+      gliding = null;
+      holdAt(to).then(done);
+      return;
+    }
+    if (mode !== 'building' || busy || !splat) return;
+    const held = !!(drag && drag.moved);
+    if (turn.on) {
+      const maxStep = (MAX_STEP_DEG / 360) * turnFrames() * Math.max(1, dt * 60);
+      const braking = !held || now - turn.movedAt > HAND_STILL_MS;
+      if (braking && !turn.braking) {
+        const cut = (turn.goal - turn.cur) * (1 - 0.03 / COAST);
+        turn.goal -= cut;
+        if (drag && drag.from !== null) drag.from -= cut;
+      }
+      turn.braking = braking;
+      const step = clamp((turn.goal - turn.cur) * (1 - Math.pow(braking ? 1 - COAST : 0.97, dt * 60)), -maxStep, maxStep);
+      turn.cur += step;
+      if (window.Sound && dt > 0) Sound.drift(((Math.abs(step) / turnFrames()) * 360) / dt / 240);
+      if (!held && Math.abs(turn.goal - turn.cur) < 0.5) {
+        turn.cur = turn.goal;
+        turn.on = false;
+        resumeAt = now + RESUME_MS;
+        holdAt(turn.cur / FPS);
+      } else showAngle(turn.cur / FPS);
+      speed = 0;
+      return;
+    }
+    /* never under the upright still, nor while the window is not the one in front */
+    speed = held || tallRestOn || !openingOver || now < resumeAt || !document.hasFocus() ? 0 : Math.min(1, speed + dt / EASE_SECONDS);
+    splat.play(speed / duration());
+  };
   const loop = (now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
+    if (orbit) stepHouse(now, dt);
     if (orbit) {
       let moving = false;
       for (let i = 0; i < 3; i += 1) {
@@ -325,20 +434,39 @@
   view.addEventListener('touchend', () => { if (mode === 'building') unlockFilms(); }, { passive: true });
   view.addEventListener('pointerdown', (event) => {
     if (mode !== 'building' || busy) return;
-    drag = { x: event.clientX, moved: false, id: event.pointerId };
+    drag = { x: event.clientX, from: null, moved: false, id: event.pointerId };
     view.setPointerCapture(event.pointerId);
   });
   view.addEventListener('pointermove', (event) => {
     if (mode !== 'building' || !orbit) return;
     if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
     if (!openingOver) return;
-    if (drag && event.pointerId === drag.id && Math.abs(event.clientX - drag.x) > 6) drag.moved = true;
+    if (drag && event.pointerId === drag.id) {
+      if (!drag.moved && Math.abs(event.clientX - drag.x) > 6) {
+        drag.moved = true;
+        if (splat) {
+          /* from the upright still: the house put on the still's own angle first, so the turn starts from the view on screen */
+          if (tallRestOn) { holdAt(tallRestTime()); setTallRest(false, 260); }
+          app.classList.add('dragging');
+          setHover(null);
+        } else window.dispatchEvent(new CustomEvent('site-orbit-wanted'));
+      }
+      if (drag.moved && splat) {
+        startTurn();
+        /* From where the turn was going when the hand took hold (mid-coast too). */
+        if (drag.from === null) drag.from = turn.goal;
+        turn.goal = drag.from + (event.clientX - drag.x) * framesPerPixel();
+        turn.movedAt = performance.now();
+      }
+      return;
+    }
     if (pointer && !busy) setHover(floorAt(pointer.x, pointer.y));
   });
   const endDrag = (event) => {
     if (!drag) return;
     const press = drag;
     drag = null;
+    app.classList.remove('dragging');
     if (!press.moved && event && event.type === 'pointerup') {
       const level = floorAt(event.clientX, event.clientY);
       /* The new interface (2026-12-17, owner: "in the orbit i cant chose a floor or highlight it"): pointing lights a
@@ -376,7 +504,7 @@
   const nearestFlight = (level) => {
     const list = flightsOf(level);
     if (!list.length) return null;
-    const now = restTime();
+    const now = viewTime();
     const D = duration();
     let best = null;
     list.forEach((item) => {
@@ -488,6 +616,8 @@
   let tallRestOn = false;
   const tallRestPlace = () => coverPlace(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
   const tallRestCam = () => (tallRestOn ? { ...flights.tall.restCamera, aspect: (flights.tall.restWidth || 900) / (flights.tall.restHeight || 1600), full: [flights.tall.restWidth || 900, flights.tall.restHeight || 1600] } : null);
+  /* the house's angle that matches the upright still (restCamera.orbitTime): the 3D house waits there under it */
+  const tallRestTime = () => flights.tall.restCamera.orbitTime || 0;
   const placeTallRest = () => {
     if (!tallRestImg) return;
     const at = tallRestPlace();
@@ -515,11 +645,17 @@
   const toTallRest = (ms) => {
     if (!tallScreen()) return;
     setTallRest(true);
+    turn.on = false;
+    holdAt(tallRestTime());
     if (!flightBox.hidden) fadeOffFlight(ms);
   };
+  let wasTall = null;
   addEventListener('resize', () => { if (tallRestOn && !tallScreen()) setTallRest(false); else placeTallRest();
-    /* the phone turned upright at the house */
-    if (!tallRestOn && mode === 'building' && openingOver && !busy && tallScreen()) toTallRest(0);
+    /* the phone turned upright at the house (not each time the browser's bars come and go: that would undo a turn) */
+    const nowTall = tallScreen();
+    const turned = nowTall && wasTall === false;
+    wasTall = nowTall;
+    if (turned && !tallRestOn && mode === 'building' && openingOver && !busy && tallScreen()) toTallRest(0);
   });
   /* THE FLIGHT'S SLIDE (2026-12-22, owner's iPhone recording: "This jitters abit"): the film's place on the screen was
      written from each frame's callback, and an iPhone skips some of those, so while the film itself showed a new picture
@@ -699,16 +835,40 @@
     flightVideo.style.visibility = '';
   };
 
+  /* The quick turn, the short way round, to the angle a floor's film starts from: 0.45 to 0.7 s, eased in and out. */
+  const glideMs = (by) => 450 + 250 * Math.min(1, Math.abs(by / duration()) * 2);
+  const glideTo = (by) => new Promise((done) => {
+    turn.on = false;
+    if (!splat || (Math.abs(by) / duration()) * 360 < 0.05) { done(); return; }
+    stopHouse();
+    gliding = { from: shownTime, to: wrapTime(shownTime + by), by, start: performance.now(), ms: glideMs(by), done };
+  });
+  /* Upright phones: the turn to the front melts into the front still over its last part (2026-12-22, owner: "the reverse is
+     always smoother find out why"): an iPhone draws the turning 3D house only ~20 times a second, which showed most as the
+     turn slowed down. The film then starts from the still, which is its own first picture. */
+  const glideToFront = async (by) => {
+    const ms = glideMs(by);
+    const melt = Math.round(ms * 0.4);
+    const turned = glideTo(by);
+    if (tallRestImg) await Promise.race([tallRestImg.decode().catch(() => {}), wait(ms * 0.6)]);
+    await wait(Math.max(0, gliding ? gliding.start + ms * 0.6 - performance.now() : 0));
+    setTallRest(true, melt);
+    await Promise.all([turned, wait(melt)]);
+  };
+
   /* ---------- Into a floor's plan from the orbit (tour.js enterFloor) ---------- */
   const IN_DISSOLVE_MS = 260;
   /* Where the way-out flights land against the rest still: measured (2026-12-22), the last frame of out-0-00, out-1-00 and
      out-2-00 shows the house 7 px right of and 4 px below where the still has it (film pixels, 1600 x 900, the same size).
      So the flight's picture lands that much the other way, and the two line up. */
   const OUT_LAND_SHIFT = [-7, -4];
+  /* the same against the 3D house, which stands where the old orbit film had it (measured 2026-12-09) */
+  const OUT_LAND_SHIFT_3D = [1.5, -5.5];
   const outLanding = () => {
     const at = orbitPlace();
     const s = at.w / (flights.width || 1600);
-    return { ...at, x: at.x + OUT_LAND_SHIFT[0] * s, y: at.y + OUT_LAND_SHIFT[1] * s };
+    const by = splat ? OUT_LAND_SHIFT_3D : OUT_LAND_SHIFT;
+    return { ...at, x: at.x + by[0] * s, y: at.y + by[1] * s };
   };
   const fadeView = async (from, to, ms) => {
     const fade = view.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
@@ -730,6 +890,9 @@
     if (near) await loadFlight(inFilm(near.item)); else await picture;
     const tallIn = !!near && isTall(inFilm(near.item));
     if (near) {
+      /* the 3D house, if turned, goes quickly round to the angle the film starts from */
+      if (tallIn) { if (splat && !tallRestOn) await glideToFront(wayTo(tallRestTime())); }
+      else { if (tallRestOn) setTallRest(false); await glideTo(wayTo(near.item.startTime)); }
       /* The lit floor off at once as the flight starts (no live glow drawn under the film). */
       glows.fill(0);
       glowTargets.fill(0);
@@ -750,6 +913,8 @@
         dissolve,
         onFirst: () => {
           setMode('moving');
+          /* the 3D house draws nothing more under the film */
+          restHouse();
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
           setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, dissolve + 40);
@@ -776,7 +941,8 @@
     }
     /* No film for this angle (yet): the live veil instead. */
     entered = null;
-    await fadeThrough(async () => { openPlan(f); });
+    /* the upright still of the house put away too: it stayed standing behind the plan (2026-12-22, owner's iPhone) */
+    await fadeThrough(async () => { stopHouse(); setTallRest(false); openPlan(f); });
     busy = false;
     syncOrbitButton();
   }
@@ -784,12 +950,15 @@
   /* While a plan is open, the way back out is made ready: its flight loaded and on its first frame. */
   const readyWayOut = (item) => {
     if (!item || !item.out) return;
+    holdAt(useTall() && item.outTall ? tallRestTime() : item.endTime);
     loadFlight(outFilm(item));
   };
   /* Back at the house. */
   const backAtHouse = () => {
     setMode('building');
     drawGlow();
+    speed = 0;
+    resumeAt = performance.now() + RESUME_MS;
   };
 
   /* ---------- Out of a plan to the orbit (tour.js exitFloor): the flight back from the angle it came in by, else from the
@@ -814,6 +983,7 @@
          would show at that pace (tools\make-hurried.py), played at normal speed (2026-12-10, owner: the way out "drops
          frames": the 60 fps film played 1.67 times as fast showed about 3 of every 5 frames, unevenly). */
       const tallOut = useTall() && item.outTall;
+      holdAt(tallOut ? tallRestTime() : item.endTime);
       tallRect = item.tallPlanRect || null;
       const hurried = rate > 1.01 && (tallOut ? item.outFastTall : item.outFast) && item.outFastFrames;
       const ok = await playFlight(hurried ? (tallOut ? item.outFastTall : item.outFast) : outFilm(item), {
@@ -877,9 +1047,9 @@
   const settleHouse = async (ms) => {
     if (tallScreen()) { toTallRest(ms); if (ms) setTimeout(readyFloors, ms + 50); else readyFloors(); return; }
     await Promise.race([houseStill.decode().catch(() => {}), wait(1500)]);
-    await frame();
-    await frame();
-    hideFlight();
+    await holdAt(restTime());
+    resumeAt = performance.now() + RESUME_MS;
+    await fadeOffFlight(ms ? 260 : 120);
     readyFloors();
   };
   const fadeOffFlight = (ms = 260) => new Promise((done) => {
@@ -942,6 +1112,9 @@
       /* Not allowed to play by itself (an iPhone in Low Power Mode), or stuck: straight to the front of the house. */
       const refused = async () => {
         if (over) return;
+        /* Skipped meanwhile: the player is the floors' now. This watch ran on after Skip and, seconds later, stopped the
+           floor's film and sent it to its end: the move froze or was dropped (2026-12-22, owner's iPhone). */
+        if (opening.done) { done(true); return; }
         flightVideo.pause();
         await seekFlight(FACADE_TIME);
         placeOpening();
@@ -951,6 +1124,7 @@
       };
       const onVideoFrame = (now, meta) => {
         if (over) return;
+        if (opening.done) { done(true); return; }
         placeOpening();
         shown();
         if (meta.mediaTime >= FACADE_TIME - 0.5 / 60) { flightVideo.pause(); if (!opening.done) opening.held = true; done(true); return; }
@@ -1924,6 +2098,7 @@
     openStill,
     closeStill,
     unlockFilms,
+    get orbitTime() { return viewTime(); },
     keepRest,
     opening: {
       toFacade: openingToFacade,
@@ -1974,8 +2149,8 @@
     /* Where a floor's front corner is on screen (the hover tip's dot), for the guide's floor names; null off the orbit. */
     floorSpot(level) {
       if (!orbit || mode !== 'building' || busy) return null;
-      let spot = liveOk ? live.tipOf(level, restTime()) : null;
-      if (!spot && orbit.tips && orbit.tips.length) { const n = orbit.tips.length; const sample = orbit.tips[Math.round((restTime() / duration()) * n) % n]; spot = sample && sample[level]; }
+      let spot = liveOk ? live.tipOf(level, viewTime()) : null;
+      if (!spot && orbit.tips && orbit.tips.length) { const n = orbit.tips.length; const sample = orbit.tips[Math.round((viewTime() / duration()) * n) % n]; spot = sample && sample[level]; }
       if (!spot) return null;
       const at = orbitPlace();
       const box = stageBox();
@@ -2174,6 +2349,7 @@
       setPlanFill(null, 0);
       sizeView();
       placeHouse();
+      wasTall = tallScreen();
       /* PERFORMANCE PHASE 01 (owner 12-19, "Follow the new brief": Start waits only for what the first view needs): the
          start screen's bar is the opening film (first third) then the 3D model the floor lights need. */
       const tellModel = (got, total) => {
@@ -2250,6 +2426,79 @@
       window.SiteReady = true;
       window.dispatchEvent(new CustomEvent('site-ready'));
       plans.floors.forEach(planImage);
+      /* The 3D house (9 MB): fetched from Start on, after the first floor's film. */
+      const startHouse = async () => {
+        let made = null;
+        let drawn = false;
+        let gone = false;
+        /* read in the same turn the frame is drawn in, while the canvas still holds it */
+        const probe = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });
+        const housePainted = (canvas) => {
+          probe.clearRect(0, 0, 8, 8);
+          probe.drawImage(canvas, 0, 0, 8, 8);
+          return probe.getImageData(4, 4, 1, 1).data[3] > 200;
+        };
+        const lost = (why) => {
+          console.warn('[house] the 3D house stopped, the still picture instead:', why);
+          gone = true;
+          if (!made || splat !== made) return;
+          splat = null;
+          turn.on = false;
+          window.SiteOrbitLive = false;
+          made.dispose();
+          if (mode === 'building' && tallScreen()) toTallRest(0);
+        };
+        try {
+          const small = !!(window.SiteTouch && SiteTouch.small);
+          const [pc, mod, camera] = await Promise.all([
+            import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
+            import('./splat/splat-orbit.js?v=20261220sc'),
+            fetch('splat/orbit-camera.json').then((res) => { if (!res.ok) throw new Error(`orbit-camera.json ${res.status}`); return res.json(); }),
+          ]);
+          /* Drawn at the screen's own resolution, only the part inside the stage; smaller while it moves if the measured
+             frame times call for it, down to minScale, and full size again on the first still frame. */
+          made = mod.createSplatOrbit({
+            pc,
+            container: frameBox,
+            camera,
+            splatUrl: 'splat/orbit.sog',
+            clip: () => stageBox(),
+            maxPixels: small ? 3.0e6 : 1920 * 1080,
+            motionScale: small ? 0.7 : 1,
+            minScale: small ? 0.35 : 0.5,
+            adaptive: true,
+            slowMs: small ? 40 : 22,
+            fastMs: small ? 20 : 18,
+            onPresent: (at) => { if (splat === made) onHouseFrame(at); else if (!drawn) drawn = housePainted(made.canvas); },
+            onError: lost,
+          });
+          const layers = [...frameBox.querySelectorAll('canvas')];
+          layers.forEach((el) => { el.style.opacity = '0'; });
+          if (!(await made.initialize())) { made.dispose(); return; }
+          await window.SiteLiveReady;
+          /* Brought in, unseen, at the house and not under a film, and shown only once the house itself is in its picture:
+             its first frames hold the sky alone. */
+          made.activate();
+          while (!drawn) {
+            if (gone) { made.dispose(); return; }
+            if (houseResting || (busy && openingOver)) made.suspend();
+            else { made.setProgress((tallRestOn ? tallRestTime() : restTime()) / duration()); made.resume(); }
+            await wait(100);
+          }
+          splat = made;
+          if (houseResting) splat.suspend();
+          await holdAt(tallRestOn ? tallRestTime() : restTime());
+          resumeAt = performance.now() + RESUME_MS;
+          layers.forEach((el) => { el.style.opacity = ''; el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); });
+          window.SiteOrbitLive = true;
+          window.dispatchEvent(new CustomEvent('site-orbit-live'));
+        } catch (error) {
+          console.warn('[house] the 3D house could not be shown, the still picture instead:', error);
+          if (made) { if (splat === made) splat = null; made.dispose(); }
+        }
+      };
+      const house = () => fetchFloors()[0].then(startHouse);
+      if (window.SiteStarted) house(); else window.addEventListener('site-start', house, { once: true });
     } catch (error) {
       $('loading').querySelector('p').textContent = `Could not start: ${error.message}`;
     }

@@ -51,3 +51,12 @@ On the splat path the orbit films (orbit.mp4, orbit-drag.mp4 / orbit-phone.mp4: 
 - **Distant palms.** These use the repository's proxy (the live site's frond geometry is not in the repository).
 
 The measured fidelity and performance are in the delivery's `evaluation/`.
+
+## Loading (2026-12-22)
+- The house's files come right after the first floor's film and before every other film (app.js `houseFiles`), from the
+  moment the landing page is ready. A bar at the rest view (ui.js `paintHouse`) shows how far they are.
+- `splat/orbit-light.sog` is `orbit.sog` without its view-dependent colour (the `shN` files and their entry in meta.json):
+  5 MB instead of 9. It is fetched on a slow line (touch.js `SiteNet`). Make it again whenever `orbit.sog` is replaced, and
+  put both sizes in `houseFiles`.
+- On a slow line films come from `flights/phone/`, `flights/phone/light/` (upright, 720 x 1280) and `moves/phone/`: every
+  film replaced in the site needs its copy there replaced too, with the same frames.

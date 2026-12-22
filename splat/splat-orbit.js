@@ -67,6 +67,7 @@ export function paintSky(cam, sky, p, W, H, out) {
  * @param {HTMLElement} o.container a 16:9 box (the film's place); the renderer fills it
  * @param {object} o.camera        orbit-camera.json (constants, centre table, sky LUT)
  * @param {string} o.splatUrl      the compressed splat (.sog)
+ * @param {ArrayBuffer} [o.splatData] the same file already fetched (nothing is downloaded then)
  * @param {number} [o.maxPixels]   drawing-buffer cap in pixels (default 1920 x 1080); below it the buffer is the visible
  *                                 part of the frame at the screen's own resolution
  * @param {function} [o.clip]      returns the rect (client px) the frame is seen through (the stage); only the part of the
@@ -192,9 +193,10 @@ export function createSplatOrbit(o) {
         // GAMMA_SRGB + TONEMAP_NONE: the gsplat shader writes the trained (display-referred) colours unchanged
         camEntity.addComponent('camera', { fov: cam.fov, horizontalFov: false, nearClip: 0.5, farClip: 4000, clearColor: new pc.Color(0, 0, 0, 0), aspectRatioMode: pc.ASPECT_MANUAL, aspectRatio: 16 / 9, toneMapping: pc.TONEMAP_NONE, gammaCorrection: pc.GAMMA_SRGB });
         app.root.addChild(camEntity);
-        asset = new pc.Asset('orbit-splat', 'gsplat', { url: o.splatUrl });
+        asset = new pc.Asset('orbit-splat', 'gsplat', { url: o.splatUrl, ...(o.splatData ? { filename: 'orbit.sog', contents: o.splatData } : {}) });
         app.assets.add(asset);
         await new Promise((done, bad) => { asset.ready(done); asset.once('error', (e) => bad(new Error(String(e)))); app.assets.load(asset); });
+        if (asset.file) asset.file.contents = null; // the packed bytes are not needed once it is up
         if (disposed) return false;
         splat = new pc.Entity('orbit-splat');
         splat.addComponent('gsplat', { asset });

@@ -526,23 +526,38 @@
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
   /* A flight is ready once the whole of it can play through without waiting (they are 2 to 3 MB). */
   let flightLoading = null;
-  let flightWant = null;
   const loadFlight = (src) => {
     const b = flightVideo.buffered;
     if (flightVideo.dataset.src === src && flightVideo.readyState >= 2 && (flightVideo.readyState >= 4 || (b.length && b.end(b.length - 1) >= flightVideo.duration - 0.05))) return Promise.resolve(true);
     if (flightLoading && flightLoading.src === src) return flightLoading.promise;
-    flightWant = src;
+    /* Another film still on its way into the player gives way. */
+    if (flightLoading) flightLoading.drop();
+    let drop = null;
     const promise = new Promise((done) => {
-      const ok = () => { off(); done(true); };
-      const bad = () => { off(); done(false); };
-      const off = () => { flightVideo.removeEventListener('canplaythrough', ok); flightVideo.removeEventListener('error', bad); if (flightLoading && flightLoading.src === src) flightLoading = null; };
+      let placed = false;
+      let tries = 0;
+      let poll = 0;
+      const over = (good) => {
+        flightVideo.removeEventListener('canplaythrough', ok);
+        flightVideo.removeEventListener('error', bad);
+        clearInterval(poll);
+        if (flightLoading && flightLoading.promise === promise) flightLoading = null;
+        done(good);
+      };
+      /* Only this film's own news counts: the film before it could still report itself ready while this one was being
+         fetched, and then was played and cut off, which skipped the move into the floor (2026-12-22, owner's iPhone). */
+      const ok = () => { if (placed && flightVideo.readyState >= 3) over(true); };
+      const bad = () => { if (!placed) return; if ((tries += 1) > 2) over(false); else put(tries > 1); };
+      const put = (direct) => { placed = true; flightVideo.dataset.src = src; flightVideo.src = (!direct && filmUrls.get(src)) || src; flightVideo.load(); };
+      let dropped = false;
+      drop = () => { dropped = true; over(false); };
       flightVideo.addEventListener('canplaythrough', ok);
       flightVideo.addEventListener('error', bad);
-      const put = () => { if (flightWant !== src) { bad(); return; } flightVideo.dataset.src = src; flightVideo.src = filmUrls.get(src) || src; flightVideo.load(); };
+      poll = setInterval(() => { if (placed && flightVideo.readyState >= 4) ok(); }, 100);
       /* already on its way: waited for, not fetched a second time */
-      if (filmJobs.has(src)) filmJobs.get(src).then(put); else put();
+      if (filmJobs.has(src)) filmJobs.get(src).then(() => { if (!dropped) put(); }); else put();
     });
-    flightLoading = { src, promise };
+    flightLoading = { src, promise, drop };
     return promise;
   };
   /* The floor's film put in the player before the click (owner 12-22: "it pauses before moving"): at once on a finger's
@@ -689,12 +704,13 @@
      camera flies, placed for each frame as that frame goes up (so the slide and the picture never drift apart). It is
      shown only from its first frame on, and onFirst runs then, so the hand-over never shows a gap or a black frame. */
   let flightToken = 0;
+  let flightByHand = null; // a film turned frame by frame: { at, since }
   /* No quiet loading (stop pictures readied for a plan) while a flight or floor switch plays (2026-12-10, smoothness). */
   const holdQuiet = (on) => { if (window.Walkthrough) Walkthrough.hold = on; };
   const playFlight = (src, opts) => { holdQuiet(true); return playFlightNow(src, opts).finally(() => holdQuiet(false)); };
   const playFlightNow = (src, { moveFrames = 1, toPlan, rate = 1, onFirst, from: fromAt, to: toAt, onNear, fill = true, dissolve = 0, startAt = 0 }) => new Promise(async (done) => {
     const token = (flightToken += 1);
-    const loaded = await loadFlight(src);
+    const loaded = (await loadFlight(src)) || (token === flightToken && (await loadFlight(src)));
     if (!loaded || token !== flightToken) { done(false); return; }
     /* startAt: carries on from where the pinch-to-leave peek left the film (peekOut) */
     if (Math.abs(flightVideo.currentTime - startAt) > 0.001) {
@@ -715,8 +731,10 @@
     flightBox.hidden = false;
     let first = true;
     let slideKey = '';
-    const onVideoFrame = (now, meta) => {
-      if (token !== flightToken) return;
+    let over = false;
+    let lastFrameAt = performance.now();
+    const showFrame = (now, meta, slack) => {
+      lastFrameAt = now;
       const way = clamp((meta.mediaTime * fps) / moveFrames, 0, 1);
       const t = smoother(way);
       /* made again only if the screen changes size on the way */
@@ -727,7 +745,7 @@
       /* On the film's clock: set exactly while the slide has hardly begun, then left alone unless the film stalls. */
       const shownAt = Math.abs((meta.expectedDisplayTime || 0) - now) < 100 ? meta.expectedDisplayTime : now;
       const startTime = shownAt - (meta.mediaTime * 1000) / rate;
-      if (slide && (slide.startTime == null || Math.abs(slide.startTime - startTime) > (way < 0.15 ? 4 : 40))) slide.startTime = startTime;
+      if (slide && (slide.startTime == null || Math.abs(slide.startTime - startTime) > (slack || (way < 0.15 ? 4 : 40)))) slide.startTime = startTime;
       /* how far the flight has come, for the interface to bring its plan screen in (or take it away) with the film
          (owner 12-20: "i dont like how the ui behaves in the orbit goes to floor and viceverca") */
       window.SiteFlight = { toPlan: !!toPlan, t };
@@ -740,11 +758,50 @@
         if (dissolve) flightBox.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dissolve, easing: 'linear' });
         if (onFirst) onFirst();
       }
+    };
+    const onVideoFrame = (now, meta) => {
+      if (over || token !== flightToken) return;
+      showFrame(now, meta);
       flightVideo.requestVideoFrameCallback(onVideoFrame);
     };
     flightVideo.requestVideoFrameCallback(onVideoFrame);
-    flightVideo.onended = () => { flightVideo.onended = null; window.SiteFlight = null; if (token === flightToken) placeFlight(to()); done(token === flightToken); };
-    flightVideo.play().catch(() => { window.SiteFlight = null; done(false); });
+    const finish = (good) => {
+      if (over) return;
+      over = true;
+      flightByHand = null;
+      window.SiteFlight = null;
+      if (token === flightToken) { flightVideo.onended = null; if (good) placeFlight(to()); }
+      done(good && token === flightToken);
+    };
+    flightVideo.onended = () => finish(true);
+    /* The move is never dropped for a hiccup (2026-12-22, owner: "sometimes it breaks and skips the into the floor
+       animation"): a film the phone stops or refuses to start is started again, one whose frames it does not report is
+       followed by its clock, and one it will not play at all is turned frame by frame. */
+    let refusals = 0;
+    let askedAt = performance.now();
+    const start = () => { askedAt = performance.now(); flightVideo.play().catch(() => { refusals += 1; }); };
+    const watch = (now) => {
+      if (over) return;
+      if (token !== flightToken) { finish(false); return; }
+      if (flightByHand) {
+        const at = Math.min(flightByHand.at + ((now - flightByHand.since) / 1000) * rate, flightVideo.duration);
+        if (!flightVideo.seeking) {
+          if (flightVideo.currentTime >= flightVideo.duration - 0.02) { finish(true); return; }
+          showFrame(now, { mediaTime: flightVideo.currentTime, expectedDisplayTime: now }, 60);
+          flightVideo.currentTime = at;
+        }
+      } else if (flightVideo.ended) { finish(true); return; }
+      else if (flightVideo.paused) {
+        if (refusals >= 3) flightByHand = { at: flightVideo.currentTime, since: now };
+        else if (now - askedAt > 60) start();
+      } else if (now - lastFrameAt > 120 && flightVideo.currentTime > startAt + 0.02) {
+        showFrame(now, { mediaTime: flightVideo.currentTime, expectedDisplayTime: now }, 100);
+        lastFrameAt = now - 120;
+      }
+      requestAnimationFrame(watch);
+    };
+    start();
+    requestAnimationFrame(watch);
   });
   /* The upright films run 1.5 times as long (owner 12-22: "make the move slower"). */
   const peekSeconds = (src) => (isTall(src) ? 0.9 : 0.6);
@@ -2041,6 +2098,7 @@
      false if none is under way. */
   const finishMove = () => {
     if (gliding) { gliding.ms = 1; return true; }
+    if (flightByHand) { flightByHand.since = -1e6; return true; }
     const film = [flightVideo, ...switchVideos.values()].find((el) => !el.paused && !el.ended && el.duration);
     if (!film || !busy) return false;
     film.currentTime = film.duration;

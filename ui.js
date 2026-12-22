@@ -1803,6 +1803,8 @@
       g.step(by);
       return;
     }
+    /* on a walk of the visitor's own: Next ends it at the stop it leads to, as in the guided tour */
+    if (by > 0 && w && w.busy && w.finishMove && w.finishMove()) return;
     const at = g.partOfStop(w && w.room);
     const to = clamp((at < 0 ? 0 : at) + by, 0, g.PARTS.length - 1);
     if (by > 0 && at >= g.PARTS.length - 1) { showEnd(); return; }

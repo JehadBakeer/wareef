@@ -374,6 +374,9 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 .wx-load-shows { position: absolute; inset: 0; overflow: hidden; }
 .wx-load-shows i { position: absolute; inset: -4%; background: center / cover no-repeat; opacity: 0; transform: scale(1.02); transition: opacity 1.4s ease; }
 .wx-load-shows i.is-on { opacity: 1; animation: wx-drift 7s ease-out both; }
+/* Darker at the foot, over the pictures, so the words stay readable on the light ones (owner 12-22) */
+.wx-load-shows::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 17, 14, 0.3) 0%, rgba(20, 17, 14, 0) 22%, rgba(20, 17, 14, 0) 55%, rgba(20, 17, 14, 0.78) 100%); }
+.wx-load > p[data-el="loadText"] { font-size: 17px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
 @keyframes wx-drift { from { transform: scale(1.08) translateX(1.5%); } to { transform: scale(1.02) translateX(0); } }
 .wx-load-fact { margin: 10px 0 0; font-size: 20px; font-weight: 700; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); text-align: center; min-height: 28px; }
 .wx-load-play { margin-top: 18px; pointer-events: auto; }

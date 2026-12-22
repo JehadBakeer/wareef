@@ -2659,6 +2659,8 @@
       wasTall = tallScreen();
       /* PERFORMANCE PHASE 01 (owner 12-19, "Follow the new brief": Start waits only for what the first view needs): the
          start screen's bar is the opening film (first third) then the 3D model the floor lights need. */
+      /* What is coming in now, in words on the loading page (ui.js TEXT) */
+      const tellStage = (stage) => { window.SiteLoadStage = stage; window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress })); };
       const tellModel = (got, total) => {
         if (!total) return;
         window.SiteLoadProgress = Math.min(0.99, 0.3 + 0.7 * Math.min(1, got / total));
@@ -2680,12 +2682,14 @@
       if (flights && flights.opening && flights.opening.tall && tallScreen()) Object.assign(flights.opening, { file: flights.opening.tall, frames: flights.opening.tallFrames, upright: true });
       const openingFile = flights && flights.opening && flights.opening.file;
       if (openingFile) {
+        tellStage('loadFilm');
         const url = await fetchOpening(openingFile, tellOpening).catch(() => null);
         if (url) filmUrls.set(openingFile, url);
         await loadFlight(openingFile);
       }
       /* The house's own pictures are part of the first view: Start waits for the whole of them. */
       const stills = Promise.all([pictureIn(houseStill, window.SiteTouch && SiteTouch.small ? 'ui/house-phone.jpg' : 'ui/house.jpg'), tallScreen() ? loadTallRest() : null]);
+      tellStage('loadModel');
       const model = (window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
         live = got;
         if (!live) return;
@@ -2694,7 +2698,7 @@
         return live.load(tellModel).then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
       }).catch(() => { liveOk = false; });
       /* The floors' outlines ready on their own, for the floor lights at the rest view (not tied to the orbit film). */
-      window.SiteLiveReady = model.then(async () => { if (liveOk) await live.prepare(); }).catch(() => { liveOk = false; }).then(() => stills);
+      window.SiteLiveReady = model.then(async () => { if (liveOk) { tellStage('loadFloors'); await live.prepare(); } }).catch(() => { liveOk = false; }).then(() => { tellStage('loadStill'); return stills; });
       /* The floor tip laid out once with each floor's words, unseen: its first layout (the fonts' letters) took a second on
          this laptop, stopping the film the first time a floor was pointed at. */
       tip.style.visibility = 'hidden';

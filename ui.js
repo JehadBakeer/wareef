@@ -52,6 +52,11 @@
   const TEXT = {
     brand: ['وريف', 'Wareef'],
     loading: ['جاري تجهيز الجولة', 'Getting the tour ready'],
+    /* What is coming in on the loading page, by app.js's window.SiteLoadStage (owner 12-22: "make the loading say what its loading") */
+    loadFilm: ['جارٍ تحميل الفيلم الافتتاحي', 'Loading the opening film'],
+    loadModel: ['جارٍ تحميل نموذج المنزل', 'Loading the house model'],
+    loadFloors: ['جارٍ تجهيز أدوار المنزل', 'Preparing the floors'],
+    loadStill: ['جارٍ تحميل صورة المنزل', 'Loading the view of the house'],
     startTour: ['ابدأ الجولة', 'Start the tour'],
     guided: ['ابدأ الجولة المرشدة', 'Start the guided tour'],
     restHint: ['مرّر على أي دور لتراه، واضغط لتدخله', 'Point at a floor to see it, click to go in'],
@@ -60,7 +65,8 @@
     orbitLoading: ['جارٍ تحميل المنزل ثلاثي الأبعاد', 'Loading the 3D house'],
     restHintOrbitTouch: ['اسحب لتدوير المنزل، واضغط على دور لتراه، ثم اضغط مرة أخرى لتدخله', 'Drag to turn the house, tap a floor to see it, tap again to go in'],
     freeNote: ['اختر غرفة لتدخلها، أو ابدأ جولة الدور', 'Pick a room to go in, or start the floor tour'],
-    landFacts: [['فيلا وريف A28 في الرياض', 'Wareef A28 villa, Riyadh'], ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms, about 364 m² built'], ['مجلس، صالة عائلة وسطح بإطلالة', 'Majlis, family living and a roof terrace']],
+    /* One line per loading page picture, in the order of SHOWS */
+    landFacts: [['فيلا وريف A28 في الرياض', 'Wareef A28 villa, Riyadh'], ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms, about 364 m² built'], ['مجلس بنافذة عالية على المدخل', 'A majlis with a tall window to the entrance'], ['فناء داخلي تطل عليه غرفة الطعام', 'A courtyard, with the dining room looking onto it'], ['مطبخ بجزيرة من الحجر', 'A kitchen with a stone island']],
     mute: ['بدون صوت', 'Mute'],
     unmute: ['تشغيل الصوت', 'Turn sound on'],
     lang: ['English', 'العربية'],
@@ -333,7 +339,8 @@
     if (screen === 'plan') renderFoot();
     if (sheet && sheet.paint) sheet.paint();
     if (detailsOpen) fillDetails();
-    $.loadText.textContent = `${t('loading')} ${num(Math.round((window.SiteLoadProgress || 0) * 100))}٪`.replace('٪', ar() ? '٪' : '%');
+    paintLoad();
+    paintFact();
   };
   $.lang.addEventListener('click', () => switchLanguage());
   $.lang0.addEventListener('click', () => switchLanguage());
@@ -547,24 +554,45 @@
       (window.top || window).location.href = new URL(target, location.href).href;
     });
   })();
-  const SHOWS = ['landing/street.jpg', 'landing/dining.jpg', 'landing/roof.jpg'];
-  const showEls = SHOWS.map((src) => { const el = document.createElement('i'); el.style.backgroundImage = `url("${src}")`; $.loadShows.append(el); return el; });
-  let showAt = -1;
+  /* The newest ground floor renders (owner 12-22: "use the best renders that u have"): made from pictures/0-ground/, a wide
+     and an upright copy of each. One at a time, the next fetched only once the last is showing, so they never crowd the
+     downloads Start waits for. */
+  const SHOWS = ['house', 'living', 'majlis', 'courtyard', 'kitchen'];
+  const showEls = SHOWS.map(() => { const el = document.createElement('i'); $.loadShows.append(el); return el; });
+  let showAt = 0;
   let showTimer = 0;
-  const nextShow = () => {
-    showAt = (showAt + 1) % showEls.length;
-    showEls.forEach((el, i) => el.classList.toggle('is-on', i === showAt));
-    const facts = TEXT.landFacts;
-    $.loadFact.textContent = facts[showAt % facts.length][ar() ? 0 : 1];
-    if (!reduce) showTimer = setTimeout(nextShow, 4800);
+  let showsOver = false;
+  const paintFact = () => { $.loadFact.textContent = TEXT.landFacts[showAt][ar() ? 0 : 1]; };
+  const fetchShow = async (i) => {
+    const src = `landing/${SHOWS[i]}${innerHeight > innerWidth ? '-tall' : ''}.webp`;
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    showEls[i].style.backgroundImage = `url("${src}")`;
   };
-  nextShow();
-  const stopShows = () => clearTimeout(showTimer);
+  const playShows = async () => {
+    for (let i = 0; !showsOver; i = (i + 1) % SHOWS.length) {
+      const held = i || showEls[0].style.backgroundImage ? new Promise((done) => { showTimer = setTimeout(done, 4800); }) : null;
+      const here = await fetchShow(i).then(() => true, () => false);
+      await held;
+      if (showsOver) return;
+      if (here) {
+        showAt = i;
+        showEls.forEach((el, k) => el.classList.toggle('is-on', k === i));
+        paintFact();
+      }
+      if (reduce) return;
+    }
+  };
+  paintFact();
+  playShows();
+  const stopShows = () => { showsOver = true; clearTimeout(showTimer); };
   /* ---------- Loading ---------- */
   const paintLoad = () => {
     const p = clamp(window.SiteLoadProgress || 0, 0, 1);
     $.loadFill.style.width = `${Math.round(p * 100)}%`;
-    $.loadText.textContent = ar() ? `${t('loading')} ${num(Math.round(p * 100))}٪` : `${t('loading')} ${Math.round(p * 100)}%`;
+    const what = t(window.SiteLoadStage || 'loading');
+    $.loadText.textContent = ar() ? `${what} ${num(Math.round(p * 100))}٪` : `${what} ${Math.round(p * 100)}%`;
   };
   window.addEventListener('site-load', paintLoad);
 

@@ -10,13 +10,16 @@
 <meta name="description" content="Walk through a 3D model of Wareef A28, a contemporary courtyard villa in the Wareef neighbourhood.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- The loading page's first picture, asked for at once (ui.js SHOWS). -->
+<link rel="preload" as="image" href="landing/house.webp" media="(orientation: landscape)">
+<link rel="preload" as="image" href="landing/house-tall.webp" media="(orientation: portrait)">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&display=swap">
 <!-- The live site's own styles, verbatim (live.css), then the walkthrough player's (style.css) and this site's few additions (app.css). -->
 <link rel="stylesheet" href="live.css?v=20261219pe">
 <link rel="stylesheet" href="style.css?v=20261219pe">
 <link rel="stylesheet" href="app.css?v=20261222s">
 <!-- The new interface (2026-12-17, owner's UI boards PDF): every control the visitor sees. -->
-<link rel="stylesheet" href="ui.css?v=20261222z">
+<link rel="stylesheet" href="ui.css?v=20261222ld">
 </head>
 <body>
 
@@ -157,11 +160,11 @@
 <script src="site-data.js?v=20261222t"></script>
 <script src="walkthrough.js?v=20261222w"></script>
 <script src="guide.js?v=20261222s"></script>
-<script src="app.js?v=20261222w"></script>
+<script src="app.js?v=20261222ld"></script>
 <script>window.SiteStartGate = true; /* the sound starts only after the visitor's first tap (ui.js) */</script>
 <script src="sound.js?v=20261219pe"></script>
 <!-- The new interface (2026-12-17): the guided player from the owner's UI boards; it drives the films, the stops and the voice guide. -->
-<script src="ui.js?v=20261222z"></script>
+<script src="ui.js?v=20261222ld"></script>
 <!-- The live site's 3D (Three.js r147 + live3d.js) for the plan's room fog (pre-rendered films, fog/) and the stops' doorways
      (2026-12-17, owner: "keep the floor plan fog over rooms when i hover"). Loaded after the page is up, never in its way
      (owner 12-17: the first screen must come up as fast as before); app.js picks it up through window.Live3DReady. -->

@@ -545,6 +545,10 @@ html.touch:not(.small) .tour-door::before { width: 9px; height: 9px; }
 /* ... but the 3D house on its way shows a bar there, gone once the house can be turned (owner 12-22) */
 .wx-house-load { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 9px 20px 11px; border-radius: 18px; background: var(--pill); color: #fff; font-size: 14px; pointer-events: none; transition: opacity 0.6s ease, visibility 0s; }
 .wx-house-load .wx-load-track { width: min(220px, 56vw); }
+.wx-house-again { display: none; min-height: 40px; padding: 0 18px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); color: #fff; font-size: 14px; font-weight: 700; pointer-events: auto; }
+.wx-house-load.is-failed .wx-load-track { display: none; }
+.wx-house-load.is-failed .wx-house-again { display: block; }
+.wx-house-load.is-gone .wx-house-again { pointer-events: none; }
 .wx-house-load.is-gone { opacity: 0; visibility: hidden; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
 
 /* Skip the whole intro (owner 12-19): shown only while the landing film, street stop and rise play. */

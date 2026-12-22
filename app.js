@@ -594,12 +594,13 @@
      turned more than a minute after Start. */
   /* How far it is, for the bar at the rest view (ui.js): 0 to 1, or null once it is not coming. */
   const tellHouse = (k) => { window.SiteHouseProgress = k; window.dispatchEvent(new CustomEvent('site-house-load')); };
+  let houseTries = 0;
   let houseJob = null;
   const houseFiles = () => {
     if (houseJob) return houseJob;
     const twice = async (get) => {
       for (let n = 0; ; n += 1) {
-        try { return await get(); } catch (error) { if (n) throw error; await wait(1500); }
+        try { return await get(n); } catch (error) { if (n) throw error; await wait(1500); }
       }
     };
     const answer = async (src) => { const res = await fetch(src); if (!res.ok) throw new Error(`${src} ${res.status}`); return res; };
@@ -620,7 +621,9 @@
       return new Blob(pieces).arrayBuffer();
     };
     houseJob = Promise.all([
-      import('./splat/vendor/playcanvas-2.25.0.min.mjs'),
+      /* .js, not .mjs: a small local server may not know .mjs and send it as a plain file, which a browser refuses to run as
+         a module (2026-12-22, owner's laptop: the house never came). A module that failed is asked for under a new address. */
+      twice((n) => import(`./splat/vendor/playcanvas-2.25.0.min.js${houseTries + n ? `?again=${houseTries}${n}` : ''}`)),
       import('./splat/splat-orbit.js?v=20261222a'),
       twice(async () => (await answer('splat/orbit-camera.json')).json()),
       twice(house),
@@ -2791,10 +2794,16 @@
           /* Brought in, unseen, at the house and not under a film, and shown only once the house itself is in its picture:
              its first frames hold the sky alone. */
           made.activate();
+          let looks = 0;
           while (!drawn) {
             if (gone) { made.dispose(); return; }
             if (houseResting || (busy && openingOver)) made.suspend();
-            else { made.setProgress((tallRestOn ? tallRestTime() : restTime()) / duration()); made.resume(); }
+            else {
+              /* a browser that hides what a canvas holds would keep it waiting for ever: shown anyway after some 10 s of drawing */
+              if ((looks += 1) > 100) break;
+              made.setProgress((tallRestOn ? tallRestTime() : restTime()) / duration());
+              made.resume();
+            }
             await wait(100);
           }
           splat = made;
@@ -2812,6 +2821,14 @@
         }
       };
       const house = () => fetchFloors()[0].then(startHouse);
+      /* Asked for again from the message that it did not come (ui.js). */
+      window.addEventListener('site-house-again', () => {
+        if (splat || window.SiteHouseProgress !== null) return;
+        houseJob = null;
+        houseTries += 1;
+        tellHouse(0);
+        startHouse();
+      });
       if (window.SiteStarted) house(); else window.addEventListener('site-start', house, { once: true });
     } catch (error) {
       $('loading').querySelector('p').textContent = `Could not start: ${error.message}`;

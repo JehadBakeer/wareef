@@ -29,7 +29,7 @@ The films are used instead when any of these happens:
 
 On the splat path the orbit films (orbit.mp4, orbit-drag.mp4 / orbit-phone.mp4: 162.7 MB on a computer) are not downloaded. Instead the page downloads:
 - `splat/orbit.sog`;
-- the engine, `splat/vendor/playcanvas-2.25.0.min.mjs` (3.0 MB);
+- the engine, `splat/vendor/playcanvas-2.25.0.min.js` (3.0 MB);
 - `splat/splat-orbit.js` and `splat/orbit-camera.json`.
 
 ## How it fits
@@ -60,3 +60,5 @@ The measured fidelity and performance are in the delivery's `evaluation/`.
   put both sizes in `houseFiles`.
 - On a slow line films come from `flights/phone/`, `flights/phone/light/` (upright, 720 x 1280) and `moves/phone/`: every
   film replaced in the site needs its copy there replaced too, with the same frames.
+- The engine file is named `.js`, not `.mjs`: small local servers send `.mjs` as a plain file, which browsers refuse to run as a
+  module (2026-12-22, the owner's laptop). If the house cannot be shown, the rest view says so, with a button to try again.

@@ -36,9 +36,9 @@
 .leader[hidden], .tip[hidden] { display: none; }
 .hud-points { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .hud-points .hud-line { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* While fading between a plan and a stop, the floating names, dots, strip and minimap step aside. */
+/* While fading between a plan and a stop, the floating names, dots and strip step aside. */
 .app.flying .hud-points, .app.flying .tour-views, .app.flying .tour-doors, .app.flying .tip, .app.flying .leader,
-.app.flying .minimap, .app.flying .room-card { opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.app.flying .room-card { opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
 /* The walkthrough's caption in the liquid glass of the rest of the site. */
 #tour-caption { border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim-small); color: var(--bone); text-shadow: var(--glass-halo); }
 
@@ -183,9 +183,6 @@ html.small .unit-floors button, html.small .unit-actions .link, html.small .unit
 html.small .unit-floors { gap: 5px; }
 html.small .start-walk { bottom: max(12px, env(safe-area-inset-bottom, 0px)); padding: 7px 14px; font-size: 11px; }
 html.small .flight-skip { right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
-/* The minimap smaller at rest; opened by a tap it grows less, to stay on the screen. */
-html.small .minimap { left: max(10px, env(safe-area-inset-left, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); transform: scale(0.8); }
-html.small .minimap.is-open { transform: scale(1.45); }
 html.small .tour-views { right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); max-width: min(420px, 55vw); }
 html.small .tour-views button { width: 56px; height: 32px; }
 /* The guide's buttons. */
@@ -216,8 +213,6 @@ html.small .loading.landing-on > .site-play { bottom: 18px; inset-inline-start: 
   html.small .landing-dots { display: none; }
   html.small .start-walk { bottom: max(70px, env(safe-area-inset-bottom, 0px)); }
   html.small .tour-views { max-width: 80vw; }
-  html.small .minimap { bottom: max(64px, env(safe-area-inset-bottom, 0px)); }
-  html.small .minimap.is-open { transform: scale(1.3); }
   html.small .landing-scene { top: 76px; }
   /* The guide's choice over the walkthrough button, each pill on one line. */
   html.small .guide-choice { bottom: 124px; }

@@ -28,7 +28,7 @@
   let room = null;
   const view = { yaw: 0, pitch: 0, fov: 56 };
   let busy = false;
-  /* The move under way, for the minimap (minimap.js): the link and its video while it plays, so the dot can travel. */
+  /* The move under way: the link and its video while it plays. */
   let motion = null;
 
   /* ---------- The picture: a stop's panorama seen through a normal lens, no 3D scene.
@@ -616,9 +616,9 @@
        a button that would cover one already placed moves just above or below it, the nearest free place. */
     const placed = [];
     /* Nor under the screen's own controls (owner 12-19: "make sure the ui doesnt over lap with the elements in the model"):
-       the player bar, the minimap and the room's top row count as placed already. */
+       the player bar and the room's top row count as placed already. */
     const origin = buttonsBox.getBoundingClientRect();
-    document.querySelectorAll('.wx-bar-room, .minimap, .wx-roomtop-row, .wx-roomname').forEach((node) => {
+    document.querySelectorAll('.wx-bar-room, .wx-roomtop-row, .wx-roomname').forEach((node) => {
       if (node.hidden || !node.offsetParent && getComputedStyle(node).position !== 'fixed') return;
       const r = node.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) return;
@@ -707,7 +707,7 @@
     doorsBox.querySelectorAll('.tour-way').forEach((item) => item.remove());
     setHot(null);
     buttons = [];
-    tour.links.filter((link) => link.from === room).forEach((link) => {
+    tour.links.filter((link) => link.from === room && !noButton(link)).forEach((link) => {
       addWay({ label: link.label, outline: link.door, button: link.button, bottom: link.bottom, soft: link.soft, corners: link.corners, dot: link.dot, act: () => go(link) });
     });
     /* The live site has no "coming soon" here: the stair's ways are ways like the rest (they open those floors' plans). */
@@ -876,7 +876,7 @@
   /* What the stop can lead to, loaded one piece at a time once it is on screen: first the move films out of it (each file
      kept in memory, then its player made ready on its first frame), then the pictures of the stops they lead to. */
   const prepareNext = () => {
-    const out = tour.links.filter((link) => link.from === room);
+    const out = tour.links.filter((link) => link.from === room && !noButton(link));
     const wanted = new Set(out.flatMap((link) => link.clips.map((clip) => clip.file)));
     videos.forEach((video, file) => {
       if (!wanted.has(file) && !video.classList.contains('on')) {
@@ -906,7 +906,7 @@
   });
 
   /* Turns the view the short way to a yaw, at a steady speed with eased ends; a look up or down is levelled back to the stop's own pitch on the way, so a video starts where it was made. */
-  const turnTo = async (yaw, seconds = null, near = null) => {
+  const turnTo = async (yaw, seconds = null) => {
     const from = view.yaw;
     const delta = wrap(yaw - from);
     const fromPitch = view.pitch;
@@ -915,7 +915,7 @@
        flight (app.js glideMs): 0.45 s for a few degrees up to 0.7 s for a half turn, smootherstep eased, then straight into the video.
        It used to be held under PEAK, which made a half turn about 4.9 s. */
     const turn = Math.max(Math.abs(delta), Math.abs(tilt));
-    if (turn < 0.05 && seconds == null) { view.yaw = wrap(yaw); view.pitch = restPitch; redraw(); if (near) near(); return; }
+    if (turn < 0.05 && seconds == null) { view.yaw = wrap(yaw); view.pitch = restPitch; redraw(); return; }
     /* Under 15° it is shorter still, so a nudge of a few degrees is not a pause (no less than 0.15 s). */
     const time = seconds ?? Math.max(0.15, (0.45 + 0.25 * Math.min(1, turn / 180)) * Math.sqrt(Math.min(1, turn / 15)));
     const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -926,8 +926,6 @@
       view.yaw = wrap(from + delta * smoother(t));
       view.pitch = t >= 1 ? restPitch : fromPitch + tilt * smoother(t);
       draw();
-      /* near: called once 0.1 s before the turn ends (a chained film is set going then). */
-      if (near && (1 - t) * time <= 0.1) { near(); near = null; }
       if (t >= 1) break;
       await frame();
     }
@@ -963,16 +961,8 @@
   /* The same for a step that only loads: the loading ring shows if it takes a while. */
   const loadOrCut = (step) => SiteWait.on(orCut(step));
 
-  /* One move of a chain (busy is already set): the view turns the last few degrees to the film's start angle, the film
+  /* One move by its film (busy is already set): the view turns the last few degrees to the film's start angle, the film
      plays, the next stop's picture takes over. */
-  /* In a chain (2026-12-09, owner: "remove the pauses when connecting multiple moves"): every film ends by slowing to a
-     stop and holding still while the room's light settles, and starts from rest. Between two films of a trip the slow
-     ends play faster (up to CHAIN_RATE, eased in and out of it), the still tail is skipped, and the next film is already
-     playing, hidden, as the turn finishes, so it shows the moment the turn ends. */
-  const CHAIN_RATE = 2;
-  const CHAIN_OUT = 0.9;   // seconds at the end of a film played faster when another follows
-  const CHAIN_IN = 0.6;    // seconds at the start of a film played faster when it follows another
-  const CHAIN_CUT = 0.2;   // the still tail skipped, seconds
   const FLAT_FADE = 450;   // ms, the photoreal (flat) moves fading in and out (only where the page has no WebGL)
   const FLAT_EDGE = 0.12;  // s at each end of a flat move drawn only as the cropped panorama
   const FLAT_BLEND = 0.4;  // s over which the whole frame is blended in (and out again before the end)
@@ -1052,34 +1042,29 @@
       },
     };
   };
-  const playMove = async (link, { after = false, before = false } = {}) => {
+  const playMove = async (link) => {
     const clip = clipFor(link, view.yaw);
     const video = videoFor(clip.file);
     const next = loadPicture(link.to);
     /* The video is wound to its start while the view turns, so it plays the moment the turn ends. */
     if (video.currentTime !== 0) video.currentTime = 0;
-    video.playbackRate = after ? CHAIN_RATE : 1;
+    video.playbackRate = 1;
     /* The next stop's picture is made ready before the film starts (usually it already is, loaded while the visitor
        looked round), never while the film plays. */
     /* Phones and tablets (2026-12-17, owner: "it waits too long to start the transition, I want it instant"): they only
        fetch the next stops' pictures ahead and ready one on the graphics card when it is needed, which held the start;
        there the film starts at once and the picture is readied while it plays (it goes up under the film's last frame). */
     await loadOrCut(Promise.all([TOUCH ? null : next.catch(() => {}), videoReady(video)]));
-    let started = null;
     const start = () => {
-      if (started) return started;
       if (video.currentTime !== 0) video.currentTime = 0;
       const shownFirst = firstFrame(video);
-      started = video.play().then(() => shownFirst);
-      return started;
+      return video.play().then(() => shownFirst);
     };
-    /* In a chain the film is set going under the picture 0.1 s before the turn ends (its first moments barely move), so
-       its decoder's start-up is not a hold. */
-    await turnTo(clip.startYaw, null, after ? () => { start().catch(() => {}); } : null);
+    await turnTo(clip.startYaw);
     let flatRun = null;
     try {
       await loadOrCut(start());
-      if (!after) window.Sound && Sound.play('move', { seconds: video.duration || null });
+      window.Sound && Sound.play('move', { seconds: video.duration || null });
       /* The photoreal moves (2026-12-18, owner's email: "photo real version of some panoramas and transitions") are made
          flat, 2:1: their first frame is the whole panorama they leave and their last the whole one they reach. Owner: "cant
          you crop the last frame so that it works normally": their first and last moments are drawn as a panorama, cropped
@@ -1094,22 +1079,7 @@
       await orCut(new Promise((done) => {
         if (video.ended) { done(); return; }
         video.addEventListener('ended', done, { once: true });
-        if (!after && !before) return;
-        const smooth = (t) => t * t * (3 - 2 * t);
-        const mine = trip;
-        (function pace() {
-          if (video.ended || mine.cut) return;
-          const d = video.duration || 0;
-          const t = video.currentTime;
-          if (before && d && t >= d - CHAIN_CUT) { done(); return; }
-          let rate = 1;
-          if (after && t < CHAIN_IN) rate = Math.max(rate, 1 + (CHAIN_RATE - 1) * (1 - smooth(t / CHAIN_IN)));
-          if (before && d && t > d - CHAIN_CUT - CHAIN_OUT) rate = Math.max(rate, 1 + (CHAIN_RATE - 1) * smooth(Math.min(1, (t - (d - CHAIN_CUT - CHAIN_OUT)) / CHAIN_OUT)));
-          if (Math.abs(video.playbackRate - rate) > 0.02) video.playbackRate = rate;
-          requestAnimationFrame(pace);
-        }());
       }));
-      video.playbackRate = 1;
       if (flatRun) await flatRun.finish();
       /* The next stop's picture goes under the video's last frame, then the video steps aside. */
       await SiteWait.on(next);
@@ -1133,11 +1103,7 @@
     }
   };
 
-  /* A string of moves played as one trip (2026-12-07, owner: the minimap should "move anywhere in the floor by connecting
-     paths and adjusting camera angles"): each existing film in turn, and at each stop on the way only the quick turn from
-     where the last film lands to where the next one starts. No buttons or loading in between; every film and picture of
-     the trip is fetched into memory at the start. */
-  /* To the trip's last stop at once, with a quick dip, on the view its last film would have landed on. */
+  /* A film cut short: to its stop at once, with a quick dip, on the view it would have landed on. */
   const landAt = async (link) => {
     await SiteWait.on(loadPicture(link.to)).catch(() => {});
     const layers = [canvas, ...videos.values()];
@@ -1149,6 +1115,36 @@
     canvas.style.opacity = '1';
     setTimeout(() => { canvas.style.transition = ''; }, 220);
   };
+  /* Every move between rooms is a quick fade (2026-12-22, owner: "moving back and forth is tedious and repetative", "remove
+     the transtion make it a fade"), but for the Primary suite's ("keep the primary room", "all the others are fades"),
+     which keep their films (FILMED). The view on screen melts straight into the next stop, on the view its film would
+     have landed on; the old view is held as a copy over the canvas and fades. The other films stay in moves/ and in
+     tour.json, unread. */
+  const FILMED = ['primary'];
+  const hasFilm = (link) => FILMED.includes(link.from) || FILMED.includes(link.to);
+  /* One way (2026-12-22, owner: "bedrooms that are not the primary have no going back to the hall"): these bedrooms show no
+     button back to the upper hall; the way on is Next or the floor plan. The guided tour still finds its way by the link. */
+  const ONE_WAY = ['bed02', 'bed03', 'bed04'];
+  const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
+  const FADE_MS = 450;
+  const fadeTo = async (link) => {
+    await SiteWait.on(loadPicture(link.to));
+    draw();
+    const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+    copy.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none';
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    canvas.after(copy);
+    try {
+      await arrive(link.to, link.end);
+      /* Phones and tablets put the new picture on screen a few frames after it is drawn (as at the end of a film). */
+      for (let i = 0; i < (TOUCH ? 4 : 1); i += 1) await frame();
+      await copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    } finally {
+      copy.remove();
+      copy.width = 0;
+    }
+  };
+  /* A move, or a trip through several stops (the guided tour's), which goes straight to its last stop. */
   const goPath = async (path) => {
     if (busy || !path.length) return;
     busy = true;
@@ -1157,77 +1153,24 @@
     placeButtons();
     bottomBox.classList.add('hidden');
     hint.classList.remove('on');
-    /* No drag hint while the trip plays: its 5 s of stillness start again on arrival (drag-hint.js). */
+    /* No drag hint while the move plays: its 5 s of stillness start again on arrival (drag-hint.js). */
     if (window.dragHint && window.dragHint.hold) window.dragHint.hold(true);
-    /* Every film of the trip into memory and its player made ready, and every stop's picture made ready, before the first
-       film starts (alongside its turn), so nothing loads between moves. */
-    /* Moves off (2026-12-17, owner: "chose whether to skip the transitions and end up at the next stop or go through them"):
-       a quick dip and the visitor stands at the trip's last stop, on the view the last film would have landed on. */
-    if (skipMoves) {
-      const lastLink = path[path.length - 1];
-      await landAt(lastLink);
-      trip = null;
-      busy = false;
-      showButtons();
-      if (window.dragHint && window.dragHint.hold) window.dragHint.hold(false);
-      prepareNext();
-      window.dispatchEvent(new CustomEvent('walk-stop', { detail: lastLink.to }));
-      return;
-    }
-    let yaw = view.yaw;
-    const films = path.map((link) => {
-      const file = clipFor(link, yaw).file;
-      yaw = link.end.yaw;
-      return file;
-    });
+    const link = path[path.length - 1];
     try {
-    if (path.length > 1) {
-      await loadOrCut(Promise.all([
-        ...films.map(async (file) => {
-          await fileUrlOf(file).catch(() => {});
-          await videoReady(videoFor(file));
-        }),
-        ...path.map((link) => loadPicture(link.to).catch(() => {})),
-      ]));
-    }
-    for (let i = 0; i < path.length; i += 1) await playMove(path[i], { after: i > 0, before: i < path.length - 1 });
+      /* (skipMoves: the films switched off in the settings) */
+      if (path.length === 1 && link.clips.length && !skipMoves) await playMove(link);
+      else await fadeTo(link);
     } catch (error) {
-      if (error !== CUT) throw error;
-      await landAt(path[path.length - 1]);
+      if (error !== CUT) console.warn(error);
+      await landAt(link);
     }
     trip = null;
-    const last = path[path.length - 1].to;
     busy = false;
     /* No name on arrival: the live site shows none (owner's minimal HUD); the room's own dot names it. */
     showButtons();
     if (window.dragHint && window.dragHint.hold) window.dragHint.hold(false);
     prepareNext();
-    window.dispatchEvent(new CustomEvent('walk-stop', { detail: last }));
-  };
-
-  /* The way from the stop to another on the same floor, through the existing moves: fewest moves first, then the least
-     turning at the stops between (each move's end angle to the next film's start angle). Null if there is none. */
-  const levelOf = (key) => { const y = tour.rooms[key].eye[1]; return y > 6.5 ? 2 : y > 3.2 ? 1 : 0; };
-  const routeTo = (target) => {
-    if (!tour || !room || !tour.rooms[target] || target === room) return null;
-    const level = levelOf(room);
-    if (levelOf(target) !== level) return null;
-    const turnOf = (link, yaw) => Math.abs(wrap(clipFor(link, yaw).startYaw - yaw));
-    /* States are (stop, the move that came in), as that sets the angle the next turn starts from. */
-    const best = new Map();
-    const open = [{ key: room, yaw: view.yaw, cost: 0, path: [] }];
-    while (open.length) {
-      open.sort((a, b) => a.cost - b.cost);
-      const at = open.shift();
-      if (at.key === target) return at.path;
-      const id = `${at.key}|${at.path.length ? at.path[at.path.length - 1].from : ''}`;
-      if (best.has(id)) continue;
-      best.set(id, at.cost);
-      tour.links.filter((link) => link.from === at.key && levelOf(link.to) === level && !at.path.some((l) => l.from === link.to)).forEach((link) => {
-        open.push({ key: link.to, yaw: link.end.yaw, cost: at.cost + 1 + turnOf(link, at.yaw) / 360, path: [...at.path, link] });
-      });
-    }
-    return null;
+    window.dispatchEvent(new CustomEvent('walk-stop', { detail: link.to }));
   };
 
   const comingSoon = async (spot) => {
@@ -1255,6 +1198,8 @@
          on a bad connection). */
       /* (2026-12-18: the files sit in a folder per floor, 0-ground / 1-first / 2-roof; a stop whose picture is already
          phone-sized, as the photoreal ground floor ones, names it in phoneImage and has no copy in shots/phone/.) */
+      /* A move that fades has no film: nothing of it is fetched. */
+      tour.links.forEach((link) => { if (!hasFilm(link)) link.clips = []; });
       if (PHONE) tour.links.forEach((link) => (link.clips || []).forEach((clip) => { if (/^moves\/(?!phone\/).+\.mp4$/.test(clip.file)) clip.file = clip.file.replace('moves/', 'moves/phone/'); }));
       if (PHONE) Object.values(tour.rooms).forEach((stop) => { if (stop.phoneImage) stop.image = stop.phoneImage; else if (stop.image && /^shots\/(?!phone\/).+\.jpg$/.test(stop.image)) stop.image = stop.image.replace('shots/', 'shots/phone/'); });
       loading.classList.add('off');
@@ -1296,20 +1241,6 @@
     get room() { return room; },
     get motion() { return motion; },
     get stops() { return tour ? tour.rooms : {}; },
-    /* The ways on from the stop, for the minimap: the links to other stops and the ways not made yet (the stair). */
-    ways() {
-      if (!tour || !room) return [];
-      return [
-        ...tour.links.filter((link) => link.from === room).map((link) => ({ to: link.to, label: link.label, take: () => go(link) })),
-        ...(tour.placeholders || []).filter((spot) => spot.room === room).map((spot) => ({ to: null, label: spot.label, take: () => comingSoon(spot) })),
-      ];
-    },
-    /* For the minimap: whether a stop on this floor can be reached, and going there by the chained moves. */
-    canReach: (key) => !!routeTo(key),
-    goTo(key) {
-      const path = routeTo(key);
-      if (path) goPath(path);
-    },
     /* For the guided tour (guide.js, 2026-12-11): a slow, eased look to a yaw and pitch; the view set at once (a stop's
        arrival view); and a trip through the given stops by the existing films, resolving once it has arrived. */
     async look(yaw, pitch, seconds = 1.4) {

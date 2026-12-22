@@ -2409,7 +2409,7 @@
   let wheelUntil = 0;
   window.addEventListener('wheel', (event) => {
     if (NEW_UI) return;
-    if (event.target.closest && event.target.closest('.room-panel, .minimap')) return;
+    if (event.target.closest && event.target.closest('.room-panel')) return;
     const scroller = event.target.closest && event.target.closest('.unit, dialog');
     if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) return;
     if (!stillBox.hidden) return;

@@ -50,7 +50,6 @@ able to tell the differance"; code before it in Backups\Prototype 4 (rendered) 2
               starts at the picked stop, else the upper hall or the living room; Leave the tour in the street.
   Arrows      left/right step through the stop's pictures, as live; they no longer turn the view.
   Dots        no detail dot near a button or over a doorway, as live.
-  Minimap     the live minimap's own plan of each floor (minimap\floor-<level>.png, saved from the live page).
   Still different: see PARITY.md.
 
 2026-12-05 ORBIT SMOOTHNESS (owner: "the orbit is still lagy"; "it's sometimes blurry, when I drag it it freezes and
@@ -164,7 +163,6 @@ THE SITE (2026-12-01, owner: "move over all the functionality of the live site, 
 
 WHAT IS IN IT
   live.css, app.css, app.js               the live site's look and this site's engine (orbit, plans, cards, pictures, panels)
-  minimap.js, minimap\                    the walkthrough's floor plan minimap and the live minimap's floor pictures
   live3d.js, models\                      the live site's model, drawn live for the lit floors, room mist and doorways
   flights\, flights.json                  the flights into and out of each floor, and the opening (opening.mp4)
   content.js                              the live site's rooms, floors and answers (copied; copy again if they change)

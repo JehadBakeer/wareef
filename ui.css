@@ -395,25 +395,6 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 @media (hover: hover) { .wx-label.is-go:hover { background: var(--yellow); color: #fff; } .wx-label.is-go:hover::before { background: var(--ink); } }
 .wx-label.is-go.is-hot { background: var(--yellow); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
 .wx-label.is-go.is-hot::before { background: var(--ink); }
-/* The minimap in a room (2026-12-17, owner: "bring back the mini map"), in the new colours: a warm white card, the floor in
-   light blue-grey with charcoal walls, a charcoal dot with a yellow view cone; the rooms you can go to light yellow. */
-.minimap { left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 7; padding: 7px 7px 8px; border-radius: 14px; background: #fbf4eb; border: 0; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.minimap, .minimap.is-open { background: #fbf4eb !important; border: 0 !important; }
-.minimap.is-open { transform: scale(1.7); }
-@media (max-height: 720px) { .minimap.is-open { transform: scale(1.35); } }
-.minimap-floor, html[lang="ar"] .minimap-floor { color: #24343c; text-shadow: none; font-family: 'Almarai', system-ui, sans-serif; font-weight: 800; letter-spacing: 0.08em; }
-.minimap-here { fill: rgba(36, 52, 60, 0.05); stroke: rgba(36, 52, 60, 0.45); }
-.minimap-target rect { fill: rgba(94, 143, 166, 0.45); stroke: #4a7a91; }
-.minimap-target.is-stair rect { fill: #24343c; stroke: #fff; stroke-width: 0.22; }
-.minimap-target.is-stair text { fill: #9cc2d4; font-size: 1.9px; font-weight: 800; }
-.minimap-target.is-stair.is-hot rect { fill: #5e8fa6; stroke: #24343c; }
-.minimap-target.is-stair.is-hot text { fill: #24343c; }
-.minimap-target text { fill: #1c2a31; font-family: 'Almarai', system-ui, sans-serif; font-weight: 700; }
-.minimap-target.is-hot rect { fill: #5e8fa6; }
-.minimap-dot { fill: #24343c; stroke: #fff; }
-.minimap-pulse { stroke: #24343c; }
-.minimap-label, html[lang="ar"] .minimap-label { background: #24343c; border: 0; border-radius: 999px; color: #fff; font-family: 'Almarai', system-ui, sans-serif; font-weight: 700; letter-spacing: 0; text-transform: none; }
-@media (max-width: 760px) { .minimap, html.small .minimap { bottom: calc(118px + env(safe-area-inset-bottom, 0px)); } }
 /* The moves switch in a room's top row (2026-12-17, owner) */
 .wx-moves .wx-switch { position: relative; display: inline-block; width: 34px; height: 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.3); transition: background 0.2s ease; }
 .wx-moves .wx-switch b { position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: inset-inline-start 0.2s ease; }
@@ -532,16 +513,8 @@ html.small .wx-label.is-go.is-picked::before { background: #24343c; }
 .wx-dotpop small { font-size: 13px; font-weight: 600; opacity: 0.75; }
 .wx-dotpop .wx-dotpop-go { margin-top: 6px; padding: 8px 18px; border-radius: 999px; background: #24343c; color: #fff; opacity: 1; font-size: 14px; font-weight: 800; }
 .wx-dotpop:hover .wx-dotpop-go { background: #5e8fa6; color: #fff; }
-/* Phones: minimap only after the bar's plan button; whole-plan button at the bar's free end (owner 12-19) */
-.wx-phone-only { display: none !important; }
-html.small .wx-bar-room .wx-sep.wx-phone-only { display: block !important; }
-html.small .wx-bar-room .wx-planfull { display: inline-flex !important; }
-html.small:not(.mini-on) .minimap { display: none !important; }
-html.small .wx-planbtn.is-on { background: rgba(94, 143, 166, 0.3); color: #cfe2ea; }
 html.small .wx-bar-room .wx-planbtn { font-size: 13px; gap: 6px; padding: 0 6px; }
 html.small .wx-bar-room .wx-planbtn svg { width: 22px; height: 22px; }
-.wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-planfull { display: none !important; }
-.wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-sep.wx-phone-only { display: none !important; }
 /* Phones and tablets: the card's top strip (outside + where you are) and bottom strip (whole plan + zoom) stay off the plan (owner 12-19) */
 .wx.wx-cardpad .wx-housebtn { z-index: 4; min-height: 38px; padding: 0 14px; font-size: 13px; }
 .wx.wx-cardpad .wx-here { top: 10px; bottom: auto; left: auto; transform: none; inset-inline-end: 12px; max-width: 52%; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; line-height: 38px; font-size: 13px; top: 8px; }
@@ -552,8 +525,6 @@ html.small .wx-bar-room .wx-planbtn svg { width: 22px; height: 22px; }
 .wx.wx-side.wx-plan-tour[data-screen="plan"] .wx-bar-room { padding: 0 10px; }
 .wx.wx-side.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-room-ctrls { gap: 8px; }
 /* phone bar: the whole-plan button is an icon only, so the bar fits */
-html.small .wx-bar-room .wx-planfull span { display: none; }
-html.small .wx-bar-room .wx-planfull { padding: 0 8px; }
 /* phone doorway buttons: smaller and quieter (owner 12-19: "too in the face") */
 html.small .tour-door, html.small[lang="ar"] .tour-door { min-height: 32px; padding: 0 12px 0 10px; gap: 7px; font-size: 12.5px; border-width: 1.5px; background: rgba(36, 52, 60, 0.82); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22); }
 html.small .tour-door::before { width: 8px; height: 8px; }
@@ -573,32 +544,16 @@ html.touch:not(.small) .tour-door::before { width: 9px; height: 9px; }
 .wx-intro-skip { position: absolute; bottom: calc(24px + var(--safe-b)); inset-inline-end: 20px; z-index: 6; min-height: 44px; padding: 0 20px; background: #24343c; border: 1px solid rgba(255, 255, 255, 0.35); pointer-events: auto; transition: opacity 0.3s ease, visibility 0s; }
 @media (hover: hover) { .wx-intro-skip:hover { background: #5e8fa6; color: #fff; } }
 .wx:not([data-screen="descent"]):not([data-screen="facade"]) .wx-intro-skip { opacity: 0; visibility: hidden; pointer-events: none; }
-/* Phones: the minimap opens in the middle, large; sideways its long side runs across (owner 12-19) */
-html.small.mini-on .minimap, html.small.mini-on .minimap.is-open { left: 50% !important; top: 50% !important; bottom: auto !important; right: auto !important; z-index: 30; transform-origin: 50% 50%; transform: translate(-50%, -50%) scale(var(--mm-k, 2)); box-shadow: 0 0 0 100vmax rgba(20, 26, 30, 0.35), 0 8px 22px rgba(0, 0, 0, 0.22); }
-@media (orientation: landscape) {
-  html.small.mini-on .minimap, html.small.mini-on .minimap.is-open { transform: translate(-50%, -50%) rotate(-90deg) scale(var(--mm-k, 2)); }
-}
-@media (orientation: landscape) { html.small.mini-on .minimap-floor { display: none; } }
 /* Phone plan dots smaller and quieter (owner 12-19: "the dots in the floor plan are too obtrusive"); the tap area stays finger-sized */
 html.small .wx-label.is-go { width: 15px; height: 15px; border-width: 1.5px; background: rgba(36, 52, 60, 0.7); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
 html.small .wx-label.is-go::before { width: 5px; height: 5px; }
 html.small .wx-label.is-go::after { inset: -15px; }
 html.small .wx-label.is-go.is-picked { width: 19px; height: 19px; }
 .wx-dotpop.is-side::after { display: none; }
-/* Sideways phone minimap: the map turns, its words stay upright (owner 12-19) */
-@media (orientation: landscape) {
-  html.small.mini-on .minimap-target text { transform-box: fill-box; transform-origin: center; transform: rotate(90deg); }
-  html.small.mini-on .minimap-label { transform: translate(-50%, -50%) rotate(90deg) scale(0.476); }
-}
 /* Outside the house in the plan's empty margin / side column (owner 12-19) */
 .wx.wx-cardpad .wx-housebtn.is-gutter, .wx.wx-cardpad .wx-housebtn.is-col { transform: translateX(-50%); }
 .wx.wx-cardpad .wx-housebtn.is-gutter { flex-direction: column; gap: 2px; min-height: 0; padding: 7px 8px; font-size: 11px; line-height: 1.25; white-space: normal; text-align: center; border-radius: 14px; }
 .wx.wx-cardpad .wx-housebtn.is-gutter::before { font-size: 13px; }
-/* the minimap's own Outside the house (phones) */
-.minimap-out[hidden] { display: none !important; }
-.minimap-out { display: block; margin: 5px auto 0; padding: 2px 7px; border: 0; border-radius: 999px; background: #24343c; color: #fff; font-family: 'Almarai', system-ui, sans-serif; font-size: 5.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; cursor: pointer; }
-html.small .minimap-out:active, .minimap-out:hover { background: #5e8fa6; color: #fff; }
-@media (orientation: landscape) { html.small.mini-on .minimap-out { transform: rotate(90deg); margin: 16px auto 14px; } }
 /* The plan's room window in solid colours (owner 12-19: "seems faded, change the colours"): charcoal, white words, yellow Go in */
 .wx-dotpop { background: #24343c; color: #fff; border: 2px solid #fff; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4); }
 .wx-dotpop b { color: #fff; }
@@ -623,11 +578,6 @@ html.small .minimap-out:active, .minimap-out:hover { background: #5e8fa6; color:
 .wx-dotpop { animation: wx-dotpop-in 0.18s ease-out; transform-origin: 50% 100%; }
 .wx-dotpop.is-side { transform-origin: 50% 50%; }
 @keyframes wx-dotpop-in { from { opacity: 0; scale: 0.85; } to { opacity: 1; scale: 1; } }
-/* Minimap chips row: whole plan + outside (owner 12-19); the bar's own whole-plan button goes */
-.minimap-chips { display: flex; justify-content: center; gap: 4px; margin-top: 5px; }
-.minimap-chips .minimap-out { margin: 0; }
-html.small .wx-bar-room .wx-planfull, html.small .wx-bar-room .wx-sep.wx-phone-only { display: none !important; }
-@media (orientation: landscape) { html.small.mini-on .minimap-chips { flex-direction: column; align-items: center; margin: 4px 0 0; } html.small.mini-on .minimap-out { margin: 14px 0; } }
 
 /* Accent is steel blue now (owner 12-19 picked #5E8FA6 over yellow): white words and dots on it */
 .wx-mid.is-call, .wx-mid.is-first, .wx-menu button[aria-current="true"], .wx-second:hover, .wx-label.is-go.is-hot, .wx-label.is-go:hover { color: #fff; }

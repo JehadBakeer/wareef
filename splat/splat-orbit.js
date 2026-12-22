@@ -63,7 +63,7 @@ export function paintSky(cam, sky, p, W, H, out) {
 
 /**
  * @param {object} o
- * @param {object} o.pc            the PlayCanvas engine module (vendor/playcanvas.min.mjs, 2.25.0)
+ * @param {object} o.pc            the PlayCanvas engine module (vendor/playcanvas-2.25.0.min.js, 2.25.0)
  * @param {HTMLElement} o.container a 16:9 box (the film's place); the renderer fills it
  * @param {object} o.camera        orbit-camera.json (constants, centre table, sky LUT)
  * @param {string} o.splatUrl      the compressed splat (.sog)

@@ -297,12 +297,25 @@
   };
   /* Plays a recording from one time to another (null = to its end), pausing with the guide. */
   const say = async (token, file, from = 0, to = null, cut = null) => {
-    await ready(file);
-    alive(token);
-    const a = voiceFor(file);
-    speaking = a;
-    await loaded(a);
-    alive(token);
+    /* On a plan or in a room the guide stands still until his line is in: the loading ring says so (not over a moving
+       picture). It goes at once if the guide is stopped meanwhile. */
+    const h0 = H();
+    const w0 = W();
+    const still = () => h0 && !h0.busy && !(w0 && w0.busy) && h0.mode !== 'building';
+    const waited = still() ? SiteWait() : () => {};
+    const orStopped = async (step) => {
+      let here = false;
+      step.then(() => { here = true; }, () => { here = true; });
+      while (!here) { alive(token); await frame(); }
+      alive(token);
+    };
+    let a = null;
+    try {
+      await orStopped(ready(file));
+      a = voiceFor(file);
+      speaking = a;
+      await orStopped(loaded(a));
+    } finally { waited(); }
     a.muted = voiceMuted;
     a.currentTime = from;
     a.playbackRate = speed;
@@ -321,12 +334,14 @@
         const now = performance.now();
         if (paused) { if (!a.paused) a.pause(); last = now; await frame(); continue; }
         if (a.paused && !a.ended) {
-          await a.play().catch(() => {});
+          await (still() ? SiteWait.on(a.play()) : a.play()).catch(() => {});
           last = performance.now();
           /* The jump did not take (a phone that dropped it): made again now the recording plays. */
           if (heard === 0 && Math.abs(a.currentTime - from) > 0.4) a.currentTime = from;
         }
-        heard += (now - last) / 1000;
+        /* never less than nothing: after a slow start `last` is later than `now`, and the volume worked out from it stopped
+           the whole guide (2026-12-22, a slow connection) */
+        heard += Math.max(0, now - last) / 1000;
         last = now;
         if ('volume' in a) { const k = Math.min(1, heard / fade); a.volume = k * k * (3 - 2 * k); }
         if (a.ended || (to != null && a.currentTime >= to)) break;

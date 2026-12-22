@@ -275,7 +275,7 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 
 /* ---------- Screens ---------- */
 .wx:not([data-screen="loading"]) .wx-load { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
-.wx[data-screen="loading"] > :not(.wx-load), .wx[data-screen="descent"] > :not(.wx-load):not(.wx-fader):not(.wx-intro-skip) { opacity: 0; visibility: hidden; pointer-events: none; }
+.wx[data-screen="loading"] > :not(.wx-load), .wx[data-screen="descent"] > :not(.wx-load):not(.wx-fader):not(.wx-intro-skip):not(.wx-wait) { opacity: 0; visibility: hidden; pointer-events: none; }
 .wx:not([data-screen="facade"]):not([data-screen="rest"]) .wx-top .wx-brand { opacity: 0; visibility: hidden; }
 .wx[data-screen="room"] .wx-top, .wx[data-screen="plan"] .wx-top, .wx[data-screen="rise"] .wx-top { opacity: 0; visibility: hidden; pointer-events: none; }
 .wx:not([data-screen="room"]) .wx-roomtop { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -661,3 +661,15 @@ html.small .wx-label.is-go.is-picked { border-color: #fff; }
 }
 .wx.wx-plan-early .wx-housebtn { opacity: 0; }
 .wx[data-screen="plan"] .wx-housebtn { transition: opacity 0.3s ease; }
+
+/* ---------- The loading ring (2026-12-22, owner: "when the phone is loading something and the screen is frozen show a
+   loading icon that fits with the ui"): touch.js SiteWait puts html.site-waiting on while something holds the screen. Only
+   opacity and a turn, so the browser keeps it moving by itself while the page is busy; it waits 0.35 s before it shows, so
+   a short wait does not flash it. ---------- */
+.wx-wait { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--pill); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; will-change: opacity; }
+.wx-wait i { display: block; width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.24); border-top-color: var(--warm); border-right-color: var(--yellow); }
+html.site-waiting .wx:not([data-screen="loading"]):not(.wx-in-trouble) .wx-wait { opacity: 1; transition: opacity 0.25s ease 0.35s; }
+html.site-waiting .wx-wait i { animation: wx-wait-turn 0.9s linear infinite; }
+@keyframes wx-wait-turn { to { transform: rotate(360deg); } }
+/* with less motion asked for, the ring still turns (it is the only sign that something is coming), slowly */
+@media (prefers-reduced-motion: reduce) { html.site-waiting .wx .wx-wait i { animation: wx-wait-turn 2.4s linear infinite !important; } }

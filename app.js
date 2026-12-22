@@ -199,7 +199,7 @@
     if (f) {
       const baked = bakedFills.get(f.level);
       planFill.classList.toggle('baked', !!baked);
-      planFill.style.backgroundImage = `url("${baked || f.image}")`;
+      planFill.style.backgroundImage = `url("${baked || pictureOf(f)}")`;
     }
     const o = String(opacity);
     if (planFill.style.opacity !== o) planFill.style.opacity = o;
@@ -608,7 +608,22 @@
   const inFilm = (item) => (item && useTall() && item.inTall) || (item && item.in);
   const outFilm = (item) => (item && useTall() && item.outTall) || (item && item.out);
   const isTall = (src) => !!(src && flights && flights.tall && /-tall\.mp4$/.test(src));
-  const tallOrbitPlace = () => coverPlace(flights.tall.width, flights.tall.height);
+  /* Films and pictures made larger than what is in view (owner 12-22: "massive so i dont need to crop and it can fit any
+     scale"): f = [x, y, w, h], where the whole picture lies, in parts of the place p it is made for. */
+  const framed = (p, f) => {
+    if (!f) return p;
+    const w = p.w * f[2];
+    const h = p.h * f[3];
+    const dx = (f[0] + f[2] / 2 - 0.5) * p.w;
+    const dy = (f[1] + f[3] / 2 - 0.5) * p.h;
+    const c = Math.cos(p.rot || 0);
+    const s = Math.sin(p.rot || 0);
+    return { x: p.x + p.w / 2 + dx * c - dy * s - w / 2, y: p.y + p.h / 2 + dx * s + dy * c - h / 2, w, h, rot: p.rot || 0 };
+  };
+  const bigItem = (src) => (src && flights ? Object.values(flights.levels || {}).flat().find((item) => item.big && [item.in, item.out, item.outFast, item.inTall, item.outTall].includes(src)) : null);
+  /* The upright pictures: slid so the home, not the picture's middle, stands in the middle of the screen. */
+  const tallCover = (w, h) => { const p = coverPlace(w, h); if (flights.tall.middle != null) { const box = stageBox(); p.x = clamp(box.width / 2 - flights.tall.middle * p.w, box.width - p.w, 0); } return p; };
+  const tallOrbitPlace = () => (bigItem(flightVideo.dataset.src) ? tallCover : coverPlace)(flights.tall.width, flights.tall.height);
   /* tallPlanRect [x, y, w, h] (fractions of the frame, optional per flight): where the turned plan picture sits in the
      film's plan end, if a film is framed otherwise; without it the picture fills the frame (the 12-20 films do, checked
      against plans/floor-<L>.jpg). */
@@ -629,7 +644,7 @@
   const tallScreen = () => !!(flights && flights.tall && flights.tall.rest && flights.tall.restCamera && window.SiteTouch && SiteTouch.small) && (() => { const b = stageBox(); return b.height > b.width; })();
   let tallRestImg = null;
   let tallRestOn = false;
-  const tallRestPlace = () => coverPlace(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
+  const tallRestPlace = () => tallCover(flights.tall.restWidth || 900, flights.tall.restHeight || 1600);
   const tallRestCam = () => (tallRestOn ? { ...flights.tall.restCamera, aspect: (flights.tall.restWidth || 900) / (flights.tall.restHeight || 1600), full: [flights.tall.restWidth || 900, flights.tall.restHeight || 1600] } : null);
   /* the house's angle that matches the upright still (restCamera.orbitTime): the 3D house waits there under it */
   const tallRestTime = () => flights.tall.restCamera.orbitTime || 0;
@@ -637,6 +652,19 @@
     if (!tallRestImg) return;
     const at = tallRestPlace();
     Object.assign(tallRestImg.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
+  };
+  /* The first floor's and the roof's films stand nearer the house than the still does: the still comes up to the film's size
+     as the film fades in over it (near), and goes back from it as the film leaves. */
+  const nearTallRest = (near, ms) => {
+    const f = flights.tall.older;
+    if (!tallRestImg || !f) return;
+    const p = tallRestPlace();
+    const c = coverPlace(flights.tall.width, flights.tall.height);
+    const s = c.w / f[2] / p.w;
+    const far = 'translate(0px, 0px) scale(1)';
+    const close = `translate(${c.x - f[0] * p.w * s - p.x}px, ${c.y - f[1] * p.h * s - p.y}px) scale(${s})`;
+    tallRestImg.style.transformOrigin = '0 0';
+    tallRestImg.animate([{ transform: near ? far : close }, { transform: near ? close : far }], { duration: ms, easing: near ? 'ease-in' : 'ease-out' });
   };
   const setTallRest = (on, ms = 0) => {
     on = !!on && tallScreen();
@@ -692,6 +720,23 @@
     next.playbackRate = rate;
     if (slide) { next.startTime = slide.startTime; slide.cancel(); }
     slide = next;
+    /* A large upright film is cut to the plan's card as it slides, so its own edges never show. */
+    if (tall && bigItem(flightVideo.dataset.src) && planView && planView.box) {
+      const box = stageBox();
+      const c = planView.box;
+      const toCard = b.w < a.w;
+      const cuts = [];
+      for (let i = 0; i <= n; i += 1) {
+        const k = toCard ? smoother(i / n) : 1 - smoother(i / n);
+        cuts.push({ clipPath: `inset(${c.y * k}px ${(box.width - c.x - c.w) * k}px ${(box.height - c.y - c.h) * k}px ${c.x * k}px round ${(c.r || 0) * k}px)` });
+      }
+      const cut = flightBox.animate(cuts, { duration: (frames / fps) * 1000, easing: 'linear', fill: 'both' });
+      cut.playbackRate = rate;
+      if (next.startTime != null) cut.startTime = next.startTime;
+      next.cut = cut;
+      const stop = next.cancel.bind(next);
+      next.cancel = () => { cut.cancel(); stop(); };
+    }
   };
   const placeFlight = (at) => {
     endSlide();
@@ -725,8 +770,11 @@
        film cropped. A place may be given as a function for that. */
     const placeOf = (given, own) => (typeof given === 'function' ? given() : given || own());
     const tall = isTall(src);
-    const from = () => (tall ? (toPlan ? tallOrbitPlace() : tallPlanPlace()) : placeOf(fromAt, toPlan ? orbitPlace : planPlace));
-    const to = () => (tall ? (toPlan ? tallPlanPlace() : tallOrbitPlace()) : placeOf(toAt, toPlan ? planPlace : orbitPlace));
+    const big = bigItem(src);
+    const housePlaceOf = () => framed(orbitPlace(), big && big.restFrame);
+    const planPlaceOf = () => framed(planPlace(), big && big.planFrame);
+    const from = () => (tall ? (toPlan ? tallOrbitPlace() : tallPlanPlace()) : placeOf(fromAt, toPlan ? housePlaceOf : planPlaceOf));
+    const to = () => (tall ? (toPlan ? tallPlanPlace() : tallOrbitPlace()) : placeOf(toAt, toPlan ? planPlaceOf : housePlaceOf));
     placeFlight(from());
     flightBox.style.opacity = '0.004'; // not 0: a phone may not draw a film it takes for unseen
     flightBox.hidden = false;
@@ -759,7 +807,7 @@
       /* On the film's clock: set exactly while the slide has hardly begun, then left alone unless the film stalls. */
       const shownAt = Math.abs((meta.expectedDisplayTime || 0) - now) < 100 ? meta.expectedDisplayTime : now;
       const startTime = shownAt - (meta.mediaTime * 1000) / rate;
-      if (slide && (slide.startTime == null || Math.abs(slide.startTime - startTime) > (slack || (way < 0.15 ? 4 : 40)))) slide.startTime = startTime;
+      if (slide && (slide.startTime == null || Math.abs(slide.startTime - startTime) > (slack || (way < 0.15 ? 4 : 40)))) { slide.startTime = startTime; if (slide.cut) slide.cut.startTime = startTime; }
       /* how far the flight has come, for the interface to bring its plan screen in (or take it away) with the film
          (owner 12-20: "i dont like how the ui behaves in the orbit goes to floor and viceverca") */
       window.SiteFlight = { toPlan: !!toPlan, t };
@@ -900,6 +948,7 @@
     if (!prev) setMode('moving');
     return new Promise((done) => {
       const onFrame = () => {
+        if (seen > 2) return;
         seen += 1;
         if (seen === 1) el.style.visibility = 'visible';
         if (seen === 2) {
@@ -909,7 +958,11 @@
         if (!el.ended) el.requestVideoFrameCallback(onFrame);
       };
       el.requestVideoFrameCallback(onFrame);
-      el.onended = () => { el.onended = null; done(el); };
+      el.onended = () => {
+        el.onended = null;
+        if (seen < 2) { seen = 3; el.style.visibility = 'visible'; if (prev) restSwitch(prev); if (onFirst) onFirst(); }
+        done(el);
+      };
       /* A play refused once (an interrupted play request) is tried again before giving up. */
       el.play().catch(() => frame().then(() => el.play()).catch(() => done(null)));
     });
@@ -951,11 +1004,12 @@
   const OUT_LAND_SHIFT = [-7, -4];
   /* the same against the 3D house, which stands where the old orbit film had it (measured 2026-12-09) */
   const OUT_LAND_SHIFT_3D = [1.5, -5.5];
-  const outLanding = () => {
+  const OUT_LAND_SHIFT_BIG_3D = [8.5, -1.5]; // a large film stands exactly on the still
+  const outLanding = (item) => {
     const at = orbitPlace();
     const s = at.w / (flights.width || 1600);
-    const by = splat ? OUT_LAND_SHIFT_3D : OUT_LAND_SHIFT;
-    return { ...at, x: at.x + by[0] * s, y: at.y + by[1] * s };
+    const by = item && item.big ? (splat ? OUT_LAND_SHIFT_BIG_3D : [0, 0]) : splat ? OUT_LAND_SHIFT_3D : OUT_LAND_SHIFT;
+    return framed({ ...at, x: at.x + by[0] * s, y: at.y + by[1] * s }, item && item.restFrame);
   };
   const fadeView = async (from, to, ms) => {
     const fade = view.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
@@ -992,7 +1046,7 @@
       tallRect = near.item.tallPlanRect || null;
       const goingTall = tallIn;
       /* Off the still a short blend is enough: a long one laid the moving film over the standing house, a double picture. */
-      const dissolve = goingTall && tallRestOn ? 120 : goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS;
+      const dissolve = goingTall && tallRestOn && near.item.big ? 120 : goingTall ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS;
       const ok = await playFlight(inFilm(near.item), {
         moveFrames: isTall(inFilm(near.item)) ? near.item.inTallFrames || near.item.inFrames : near.item.inFrames,
         toPlan: true,
@@ -1002,13 +1056,14 @@
           setMode('moving');
           /* the 3D house draws nothing more under the film */
           restHouse();
+          if (tallIn && !near.item.big) nearTallRest(true, dissolve + 40);
           window.Sound && Sound.play('in');
           frameBox.style.visibility = 'visible';
           setTimeout(() => { frameBox.style.visibility = ''; setTallRest(false); }, dissolve + 40);
         },
       });
       if (ok) {
-        entered = { level, k: near.item };
+        entered = { level, k: near.item, inCard: tallIn && !!near.item.big };
         /* The film's last frame melts into the plan picture (they differ in light and colour: a straight cut blinked,
            2026-12-22), as a floor switch's does. */
         view.style.opacity = '0';
@@ -1052,6 +1107,7 @@
      street side, as the live site's arc returns there when it has no angle to go back to ---------- */
   /* The card's rounded clip on the films eased open to the whole stage. */
   const openFlightClip = (ms) => {
+    if (isTall(flightVideo.dataset.src) && bigItem(flightVideo.dataset.src)) { flightBox.style.clipPath = ''; if (live && live.canvas) live.canvas.style.clipPath = ''; return; }
     const from = flightBox.style.clipPath;
     if (!from) return;
     const anim = flightBox.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round 0px)` }], { duration: ms, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' });
@@ -1078,7 +1134,7 @@
            over all its frames, with no hold at the end */
         moveFrames: tallOut && !hurried ? Math.max(1, tallMoveFrames(item)) : Math.max(1, hurried ? ((item.outFrames - 60) * (item.outFastFrames - 1)) / (item.outFrames - 1) : item.outFrames - 60),
         toPlan: false,
-        to: outLanding(),
+        to: outLanding(item),
         /* the house still under the film's last moments, so the few pixels its landing is shifted by show the house */
         onNear: () => { if (!tallOut) frameBox.style.visibility = 'visible'; },
         rate: hurried ? 1 : rate,
@@ -1109,7 +1165,8 @@
           await Promise.race([tallRestImg.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 600))]);
           await frame();
           await frame();
-          await fadeOffFlight(200);
+          if (!item.big) nearTallRest(false, 520);
+          await fadeOffFlight(item.big ? 200 : 320);
         } else fadeOffFlight(tallOut ? TALL_DISSOLVE_MS : IN_DISSOLVE_MS);
         frameBox.style.visibility = '';
         setPlanFill(null, 0);
@@ -1157,8 +1214,30 @@
     const scale = Math.max(box.width / w, box.height / h);
     return { x: (box.width - w * scale) / 2, y: (box.height - h * scale) / 2, w: w * scale, h: h * scale };
   };
+  /* The upright opening (owner 12-22: the new drop on the phone) is the middle of the upright still (OPENING_IN_REST). Over
+     its last second, as the camera comes to rest, the film and the still under it draw back together to the still's place. */
+  const OPENING_IN_REST = [0.1, 0.1, 0.8, 0.8];
+  const REST_ROUND_OPENING = [-0.125, -0.125, 1.25, 1.25];
+  const placeTallOpening = (k) => {
+    const end = flights.opening.frames;
+    const at = opening.done ? end : FACADE_TIME * 60 + clamp(opening.progress || 0, 0, 1) * (end - FACADE_TIME * 60);
+    const back = opening.rising || opening.done ? smoother(clamp((at - (end - 60)) / 58, 0, 1)) : 0;
+    const box = stageBox();
+    const near = coverPlace(9, 16);
+    const middle = (flights.tall.middle - OPENING_IN_REST[0]) / OPENING_IN_REST[2];
+    near.x += (clamp(box.width / 2 - middle * near.w, box.width - near.w, 0) - near.x) * k;
+    const rest = tallRestPlace();
+    const film = mix(near, framed(rest, OPENING_IN_REST), back);
+    placeFlight(film);
+    if (!(back > 0) || !tallScreen()) return;
+    if (!tallRestOn) setTallRest(true);
+    const still = framed(film, REST_ROUND_OPENING);
+    tallRestImg.style.transformOrigin = '0 0';
+    tallRestImg.style.transform = back >= 1 ? '' : `translate(${still.x - rest.x}px, ${still.y - rest.y}px) scale(${still.w / rest.w})`;
+  };
   const placeOpening = () => {
     const k = opening.done ? 1 : opening.rising ? smoother(clamp(opening.progress || 0, 0, 1)) : 0;
+    if (flights.opening.upright) { placeTallOpening(k); return; }
     placeFlight(k >= 1 ? orbitPlace() : mix(fullPlace(), orbitPlace(), k));
   };
   const seekFlight = (t) => new Promise((done) => {
@@ -1288,6 +1367,7 @@
   }
   /* Straight to the orbit's view (a returning visitor going on from where they were). */
   async function openingSkip() {
+    if (tallRestImg) tallRestImg.style.transform = '';
     const o = flights && flights.opening;
     opening.held = false;
     opening.rising = false;
@@ -1308,10 +1388,14 @@
   const planImages = new Map();
   let planFloor = null;
   let planRooms = [];
+  /* The ground floor's plan is a picture of its own on a phone, framed for its card. */
+  const smallPlan = (f) => !!(f.imageSmall && window.SiteTouch && SiteTouch.small);
+  const pictureOf = (f) => (smallPlan(f) ? f.imageSmall : f.image);
+  const frameOf = (f) => (smallPlan(f) ? f.frameSmall : f.frame);
   const planImage = (f) => {
     if (!planImages.has(f.level)) {
       const img = new Image();
-      img.src = f.image;
+      img.src = pictureOf(f);
       /* Decoded off the page's thread before anything draws it (2026-12-10, smoothness). */
       planImages.set(f.level, new Promise((done) => { img.onload = () => { img.decode().catch(() => {}).then(() => { bakeFill(f, img); done(img); }); }; img.onerror = () => done(img); }));
     }
@@ -1335,14 +1419,14 @@
   const drawPlan = async () => {
     if (mode !== 'floor' || !planFloor) return;
     const img = await planImage(planFloor);
-    const at = planPlace();
+    const at = framed(planPlace(), frameOf(planFloor));
     const ratio = view.width / stageBox().width;
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, view.width, view.height);
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (planView && planView.box) {
       /* Inside the card: clipped to its rounded box, eased from the whole stage as the plan settles into it. */
-      const t = smoother(clamp(planView.mix == null ? 1 : planView.mix, 0, 1));
+      const t = entered && entered.inCard ? 1 : smoother(clamp(planView.mix == null ? 1 : planView.mix, 0, 1));
       const full = { x: 0, y: 0, w: stageBox().width, h: stageBox().height };
       const b = mix(full, planView.box, t);
       const r = (planView.box.r || 0) * t;
@@ -2184,7 +2268,7 @@
         flightVideo.pause();
         if (Math.abs(flightVideo.currentTime - time) > 0.004) flightVideo.currentTime = time;
         const t = smoother(clamp((time * fps) / Math.max(1, isTall(flightVideo.dataset.src) ? tallMoveFrames(item) : item.outFrames - 60), 0, 1));
-        placeFlight(isTall(flightVideo.dataset.src) ? mix(tallPlanPlace(), tallOrbitPlace(), t) : mix(planPlace(), outLanding(), t));
+        placeFlight(isTall(flightVideo.dataset.src) ? mix(tallPlanPlace(), tallOrbitPlace(), t) : mix(framed(planPlace(), item.planFrame), outLanding(item), t));
         flightBox.style.opacity = '1';
         flightBox.hidden = false;
       });
@@ -2469,13 +2553,14 @@
       }
       /* The opening film first, alone on the connection (owner 12-17: "there should be no change to how fast the site
          loads"): the 3D model only starts once it is in. */
+      if (flights && flights.opening && flights.opening.tall && tallScreen()) Object.assign(flights.opening, { file: flights.opening.tall, frames: flights.opening.tallFrames, upright: true });
       const openingFile = flights && flights.opening && flights.opening.file;
       if (openingFile) {
         const url = await fetchWhole(openingFile, tellOpening).catch(() => null);
         if (url) filmUrls.set(openingFile, url);
         await loadFlight(openingFile);
       }
-      houseStill.src = window.SiteTouch && SiteTouch.small ? 'ui/rest-phone.jpg' : 'ui/rest.jpg';
+      houseStill.src = window.SiteTouch && SiteTouch.small ? 'ui/house-phone.jpg' : 'ui/house.jpg';
       const model = (window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
         live = got;
         if (!live) return;

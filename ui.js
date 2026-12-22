@@ -781,6 +781,8 @@
     if (boundsCache[level]) return boundsCache[level];
     const plans = H() && H().plans;
     const f = plans && plans.floors.find((x) => x.level === level);
+    /* the home's own edges in the picture, wall tops included */
+    if (f && f.bounds) { boundsCache[level] = { ...f.bounds }; return boundsCache[level]; }
     let x0 = 1; let y0 = 1; let x1 = 0; let y1 = 0;
     ((f && f.rooms) || []).forEach((room) => (room.outline || []).forEach(([u, v]) => { x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); }));
     if (x1 <= x0 || y1 <= y0) { x0 = 0; y0 = 0; x1 = 1; y1 = 1; }

@@ -28,6 +28,59 @@ window.SiteWait = (() => {
   };
   return begin;
 })();
+/* Downloads that follow the connection (2026-12-22, owner: "make the downloads adaptive to the connecton speed").
+   SiteNet.slow is judged from the site's own downloads as they come in, and again with each one: under SLOW Mbit/s the
+   films still to come are fetched as light copies (same frames and timing), over FAST the full ones again. The pictures
+   the visitor stops at (the 360s, the plans) are always the full ones.
+   SiteNet.film(src) gives the copy to fetch now for a film of the site; what is already here is never fetched twice. */
+window.SiteNet = (() => {
+  const SLOW = 7;
+  const FAST = 11;
+  const BIG = 100e3; /* smaller files say more about the distance than about the line */
+  const saver = !!(navigator.connection && navigator.connection.saveData);
+  const seen = [];
+  const net = { mbps: null, slow: saver };
+  /* The upright phone films with a light copy of their own (flights/phone/light/). */
+  const TALL = /^flights\/phone\/((?:drop|ground-in|ground-out)-tall\.mp4)$/;
+  net.lightOf = (src) => {
+    const tall = TALL.exec(src);
+    if (tall) return `flights/phone/light/${tall[1]}`;
+    if (/^flights\/[^/]+\.mp4$/.test(src)) return src.replace('flights/', 'flights/phone/');
+    if (/^moves\/(?!phone\/).+\.mp4$/.test(src)) return src.replace('moves/', 'moves/phone/');
+    return null;
+  };
+  net.film = (src) => (net.slow && src && net.lightOf(src)) || src;
+  net.judge = (mbps) => {
+    net.mbps = mbps;
+    if (saver) return;
+    if (mbps < SLOW) net.slow = true; else if (mbps > FAST) net.slow = false;
+  };
+  /* The line's speed over the last few big files: their bytes over the time any of them was coming in (several come at once). */
+  const measure = () => {
+    let bytes = 0;
+    let time = 0;
+    let end = -1;
+    [...seen].sort((a, b) => a.from - b.from).forEach((s) => {
+      bytes += s.bytes;
+      time += Math.max(0, s.to - Math.max(s.from, end));
+      end = Math.max(end, s.to);
+    });
+    if (bytes > 400e3 && time > 0) net.judge((bytes * 8) / time / 1000);
+  };
+  try {
+    new PerformanceObserver((list) => {
+      let news = false;
+      list.getEntries().forEach((e) => {
+        if (e.transferSize < BIG || !(e.responseEnd > e.responseStart) || !e.responseStart) return; /* 0: from the browser's cache */
+        seen.push({ bytes: e.transferSize, from: e.responseStart, to: e.responseEnd });
+        news = true;
+      });
+      while (seen.length > 5) seen.shift();
+      if (news) measure();
+    }).observe({ type: 'resource', buffered: true });
+  } catch (error) { /* no measuring here: the opening film's own check still stands */ }
+  return net;
+})();
 /* Phones and tablets (2026-12-13, owner: "i want to make a phone version of the site", "make sure it works for ios and
    android with tablets and ipads"). One site for every screen: on a touch screen this file
    - marks the page (html.touch, and html.small on a phone) so the interface can fit itself to a finger,

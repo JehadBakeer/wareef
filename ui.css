@@ -539,6 +539,10 @@ html.touch:not(.small) .tour-door, html.touch:not(.small)[lang="ar"] .tour-door 
 html.touch:not(.small) .tour-door::before { width: 9px; height: 9px; }
 /* No hint on the outside house view (owner 12-19: "in the outside remove the tooltip") */
 .wx-rest-hint { display: none !important; }
+/* ... but the 3D house on its way shows a bar there, gone once the house can be turned (owner 12-22) */
+.wx-house-load { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 9px 20px 11px; border-radius: 18px; background: var(--pill); color: #fff; font-size: 14px; pointer-events: none; transition: opacity 0.6s ease, visibility 0s; }
+.wx-house-load .wx-load-track { width: min(220px, 56vw); }
+.wx-house-load.is-gone { opacity: 0; visibility: hidden; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
 
 /* Skip the whole intro (owner 12-19): shown only while the landing film, street stop and rise play. */
 .wx-intro-skip { position: absolute; bottom: calc(24px + var(--safe-b)); inset-inline-end: 20px; z-index: 6; min-height: 44px; padding: 0 20px; background: #24343c; border: 1px solid rgba(255, 255, 255, 0.35); pointer-events: auto; transition: opacity 0.3s ease, visibility 0s; }

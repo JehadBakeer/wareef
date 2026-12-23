@@ -2333,15 +2333,26 @@
   $('nav-orbit').addEventListener('click', goToOrbit);
   $('start-walk').addEventListener('click', () => { if (tour) enterTour(tour.start); });
 
+  /* The floors' films this screen plays (2026-12-23, owner: "do not load the films that are needed on desktop on the phone
+     version"): an upright phone has its own upright films, so the wide ones are left out there. */
+  const filmsHere = () => [...new Set(Object.values((flights && flights.levels) || {}).flat()
+    .flatMap((item) => [inFilm(item), outFilm(item), useTall() && item.outTall ? item.outFastTall : item.outFast]).filter(Boolean))];
   /* The films, plans and memory work the new interface starts once the visitor is in front of the house. */
   let restKept = false;
+  /* A phone turned and left that way: the films for the way it is held now (those already here are not fetched again). */
+  let turnTimer = 0;
+  addEventListener('resize', () => {
+    if (!restKept || !(window.SiteTouch && SiteTouch.small)) return;
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => keepFilms(filmsHere()), 1500);
+  });
   const keepRest = () => {
     if (restKept || fromFile || !flights) return;
     restKept = true;
     /* The floor switches are not fetched here as well (PERFORMANCE PHASE 01: they were downloaded twice); their own
        players (readySwitches) load them once. */
     afterHouse()
-      .then(() => { readySwitches(); return keepFilms([...Object.values(flights.levels || {}).flat().flatMap((item) => [item.in, item.out, item.outFast])]); })
+      .then(() => { readySwitches(); return keepFilms(filmsHere()); })
       .then(() => (window.Walkthrough && Walkthrough.keepAll ? Walkthrough.keepAll() : null))
       .catch(() => {});
   };

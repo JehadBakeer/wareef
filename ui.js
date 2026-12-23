@@ -470,7 +470,7 @@
     if (name !== 'rest' && name !== 'rise') root.classList.remove('wx-plan-early');
     try { paintPlanBar(); } catch (error) { /* set up below */ }
     planGround(name === 'plan' || name === 'rise-plan');
-    if (name !== 'room') { closeMenu(); closeImages({ resume: false }); }
+    if (name !== 'room') { root.classList.remove('wx-looking'); closeMenu(); closeImages({ resume: false }); }
     if (W()) W().waysOff = name !== 'room';
     if (name !== 'room') clearCaption();
     if (name === 'plan') { relayout(); renderFoot(); }
@@ -1921,6 +1921,27 @@
     if (capKind === 'hint' && !capTarget) clearCaption('hint');
     paintMid();
   });
+
+  /* The bottom bar draws small while the visitor looks around a room, and comes back once they are still (2026-12-23, owner:
+     "when the user is looking around make the hotbar smaller return it when they are idle"). A finger or button still held
+     down is still looking; a mouse that goes to the bar brings it back at once; a press on it never moves it. */
+  const LOOK_IDLE = 1100;
+  let lookTimer = 0;
+  const lookEnd = () => { clearTimeout(lookTimer); root.classList.remove('wx-looking'); };
+  const lookWait = () => {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => { if (screen === 'room' && (pinch || document.querySelector('.dragging'))) lookWait(); else lookEnd(); }, LOOK_IDLE);
+  };
+  const isLooking = () => root.classList.contains('wx-looking');
+  window.addEventListener('walk-drag', () => {
+    if (screen !== 'room') return;
+    root.classList.add('wx-looking');
+    lookWait();
+  });
+  ['pointerup', 'pointercancel'].forEach((type) => window.addEventListener(type, () => { if (isLooking()) lookWait(); }, true));
+  $.barRoom.addEventListener('pointerdown', () => clearTimeout(lookTimer));
+  $.barRoom.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse' && !event.buttons) lookEnd(); });
+  $.barRoom.addEventListener('focusin', () => { if (usingKeys) lookEnd(); });
 
   /* The floor list from the floor's name (board 7). */
   let menuOpen = false;

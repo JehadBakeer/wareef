@@ -734,3 +734,8 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
 /* The sheets with a handle slide down to close (ui.js slideToClose); the page behind never moves with them. */
 .wx-sheet, .wx-details { overscroll-behavior: contain; }
 .wx-sheet::before, .wx-details:not(.is-desk)::before { cursor: grab; }
+
+/* Message us on WhatsApp, in the visit form (a placeholder until the number is in ui.js CONTACT) */
+.wx-wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.wx-wa svg { width: 20px; height: 20px; }
+@media (hover: hover) { .wx-wa:hover { color: #fff !important; } }

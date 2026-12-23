@@ -156,7 +156,8 @@
     skipIntro: ['تخطي المقدمة إلى المنزل', 'Skip the intro to the house view'],
     goRoom: (room) => [`الذهاب إلى ${room}`, `Go to ${room}`],
     call: ['اتصال', 'Call'],
-    whatsapp: ['واتساب', 'WhatsApp'],
+    whatsappUs: ['راسلنا على واتساب', 'Message us on WhatsApp'],
+    whatsappSoon: ['واتساب متاح قريبا', 'WhatsApp is coming soon'],
   };
   /* [short Arabic, Arabic title, English] for each floor */
   /* Direct contact for visit requests (owner to fill in): shown when a request cannot be sent, and on the end sheet. */
@@ -202,6 +203,7 @@
     minus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10h12"/></svg>',
     soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.5 7.5 0 0 1 0 10.4"/></svg>',
     soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="m15.5 9.5 5 5m0-5-5 5"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.2a8.6 8.6 0 1 1 3.2 3z"/><path d="M9 8.3c-.6 3.400 3.200 7.200 6.700 6.700l.5-1.900-2.100-1-.9.9c-1-.5-1.700-1.200-2.200-2.200l.9-.9-1-2.100z" fill="currentColor" stroke="none"/></svg>',
     visit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4m-7 8 2.2 2.2L15.2 13"/></svg>',
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   };
@@ -2282,10 +2284,21 @@
     return response.ok && !!answer && String(answer.success) === 'true';
   };
   const hasContact = () => !!(CONTACT.whatsapp || CONTACT.phone);
-  const contactLinks = (state) => {
-    if (!hasContact()) return '';
-    const text = encodeURIComponent(`${t('visitTitle')} – ${t('brand')} A28${state && state.name ? ` – ${state.name} ${state.phone}` : ''}`);
-    return `<div style="display:flex;gap:10px">${CONTACT.whatsapp ? `<a class="wx-main" style="flex:1;text-decoration:none" href="https://wa.me/${CONTACT.whatsapp}?text=${text}" target="_blank" rel="noopener">${t('whatsapp')}</a>` : ''}${CONTACT.phone ? `<a class="wx-main" style="flex:1;text-decoration:none;background:#dce6e9;color:#1c2a31" href="tel:${CONTACT.phone}">${t('call')}</a>` : ''}</div>`;
+  const callLink = () => (CONTACT.phone ? `<a class="wx-main" style="text-decoration:none;background:#dce6e9;color:#1c2a31 !important" href="tel:${CONTACT.phone}">${t('call')}</a>` : '');
+  /* PLACEHOLDER (owner 12-23: "make the whats app a place holder for now"): with no number in CONTACT.whatsapp the button
+     only says it is coming; fill the number in (digits with the country code, no +) and it opens the chat. */
+  const whatsappButton = () => (CONTACT.whatsapp
+    ? `<a class="wx-second wx-wa" data-x="wa" href="https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(`${t('visitTitle')} – ${t('brand')} A28`)}" target="_blank" rel="noopener">${ICON.whatsapp}<span>${t('whatsappUs')}</span></a>`
+    : `<button class="wx-second wx-wa" type="button" data-x="wa">${ICON.whatsapp}<span aria-live="polite">${t('whatsappUs')}</span></button>`);
+  const whatsappSoon = (button) => {
+    if (CONTACT.whatsapp) return;
+    let timer = 0;
+    button.addEventListener('click', () => {
+      const label = button.querySelector('span');
+      label.textContent = t('whatsappSoon');
+      clearTimeout(timer);
+      timer = setTimeout(() => { label.textContent = t('whatsappUs'); }, 2500);
+    });
   };
   /* Opened from any screen (owner 12-23: "make a contact us or book a visit button clear on the ui and add a whatsapp
      field"): the guide waits, and closing the form goes back to where the visitor was, the guide going on if it was. */
@@ -2322,10 +2335,12 @@
           </fieldset>
           <input name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" class="wx-trap">
           <p id="wx-visit-msg" class="wx-msg${state.status === 'failed' || state.error ? ' is-bad' : ''}" data-x="msg" role="status" aria-live="polite" tabindex="-1">${state.error || (state.status === 'failed' ? (hasContact() ? t('failedContact') : t('failed')) : '')}</p>
-          ${state.status === 'failed' ? contactLinks(state) : ''}
+          ${state.status === 'failed' ? callLink() : ''}
           <button class="wx-main" type="submit" data-x="send">${state.status === 'failed' ? t('retry') : t('send')}</button>
+          ${whatsappButton()}
           <button class="wx-text" type="button" data-x="cancel">${t('cancel')}</button>
         </form>`;
+      whatsappSoon(el.querySelector('[data-x="wa"]'));
       const form = el.querySelector('[data-x="form"]');
       form.elements.name.value = state.name;
       form.elements.phone.value = state.phone;

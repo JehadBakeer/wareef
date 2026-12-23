@@ -28,15 +28,16 @@
    mind): bed.mp3 = "Luxury" by AtlasAudio (pixabay.com/music/religious-theme-luxury-luxury-music-576645/, Pixabay
    Content License). It dips to a third while the guide speaks (Sound.duck). */
 (() => {
-  const FILES = ['in', 'out', 'glide', 'move', 'enter', 'leave', 'card', 'card-close', 'tick', 'hover', 'open'];
+  const FILES = ['in', 'out', 'glide', 'move', 'enter', 'leave', 'card', 'card-close', 'tick', 'pull', 'hover', 'open'];
   /* Which file each sound comes from (the rest are sounds/<name>.ogg). */
-  const SRC = { in: 'move-whoosh.mp3', out: 'move-whoosh.mp3', move: 'move-whoosh.mp3', glide: 'move-whoosh.mp3', enter: 'move-whoosh.mp3', leave: 'move-whoosh.mp3', card: 'card-whoosh.mp3', 'card-close': 'card-whoosh.mp3', tick: 'ui-tap.mp3', hover: 'ui-hover-tap.mp3', open: 'glass-knock.mp3' };
+  const SRC = { in: 'move-whoosh.mp3', out: 'move-whoosh.mp3', move: 'move-whoosh.mp3', glide: 'move-whoosh.mp3', enter: 'move-whoosh.mp3', leave: 'move-whoosh.mp3', card: 'card-whoosh.mp3', 'card-close': 'card-whoosh.mp3', tick: 'ui-tap.mp3', pull: 'ui-tap.mp3', hover: 'ui-hover-tap.mp3', open: 'glass-knock.mp3' };
   /* A slice of a file (start, length in s): the hover is ONE tap of A1 (owner: "just one click not all of them"), the
-     button click one tap of A2. */
-  const SLICE = { hover: [0.03, 0.08], tick: [0.36, 0.12], in: [0.12, null], out: [0.12, null], glide: [0.12, null], move: [0.12, null], enter: [0.12, null], leave: [0.12, null] };
+     button click one tap of A2. pull = the zoom-out threshold (12-23): the clearest tap of A2; the button's own is one of
+     its faintest and could not be heard there. */
+  const SLICE = { hover: [0.03, 0.08], tick: [0.36, 0.12], pull: [29.68, 0.18], in: [0.12, null], out: [0.12, null], glide: [0.12, null], move: [0.12, null], enter: [0.12, null], leave: [0.12, null] };
   /* How loud each is (the ambient and the air are loops; the rest one-shots). Kept low: under the picture, not over it. */
   /* 12-11 owner: "the sound effects clear and crisp while the music faint": effects up ~1.8x, music down. */
-  const LEVEL = { ambient: 0.07, in: 0.42, out: 0.36, glide: 0.36, move: 0.32, enter: 0.4, leave: 0.32, card: 0.36, 'card-close': 0.24, tick: 2.4, hover: 0.62, open: 0.6 };
+  const LEVEL = { ambient: 0.07, in: 0.42, out: 0.36, glide: 0.36, move: 0.32, enter: 0.4, leave: 0.32, card: 0.36, 'card-close': 0.24, tick: 2.4, pull: 2.2, hover: 0.62, open: 0.6 };
   /* The length each one-shot was made for (s): played for another length, it is sped up or slowed to fit (a little). */
   const MADE_FOR = {}; /* tonal sounds keep their pitch: never sped up or slowed */
   const MASTER = 0.8;

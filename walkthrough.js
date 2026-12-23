@@ -114,6 +114,10 @@
     const t = Math.tan(rad(fov) / 2);
     return [t * (canvas.width / canvas.height), t];
   };
+  /* The room gives a little under the pull to leave it (ui.js paintPull): the lens opens by this factor, the stop's own
+     view.fov untouched. */
+  let give = 1;
+  const lensFov = () => view.fov * give;
 
   /* ---------- What may come next, loaded while the visitor looks (owner, 2026-12-05: "make the process of loading
      potential next steps in the meantime"). Files are fetched once and kept in memory (the 360 pictures, about 1 MB each,
@@ -462,7 +466,7 @@
   };
   const drawFlat = () => {
     const { f, r, up } = axes(view);
-    const [lx, ly] = lensOf(view.fov);
+    const [lx, ly] = lensOf(lensFov());
     const W = canvas.width;
     const H = canvas.height;
     const [leftYaw, span] = shown.range;
@@ -512,7 +516,7 @@
     gl.uniform3fv(u.forward, f);
     gl.uniform3fv(u.right, r);
     gl.uniform3fv(u.up, up);
-    gl.uniform2fv(u.lens, lensOf(view.fov));
+    gl.uniform2fv(u.lens, lensOf(lensFov()));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     placeButtons();
   };
@@ -537,7 +541,7 @@
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const z = dot(t.f, f);
     if (z <= 0.05) return null;
-    const [lx, ly] = lensOf(view.fov);
+    const [lx, ly] = lensOf(lensFov());
     const x = dot(t.f, r) / z / lx;
     const y = dot(t.f, up) / z / ly;
     const box = cover();
@@ -580,7 +584,7 @@
     /* The live site's way (money-tour.js placeButtons): each doorway's corners in the model, projected through the stop's
        own camera as the view is turned (2026-12-05, owner: the node buttons' highlights rendered live). */
     const live3d = !busy && window.Live3D && tour.rooms[room] && tour.rooms[room].eye;
-    if (live3d) Live3D.setStopCamera(tour.rooms[room].eye, view.yaw, view.pitch, view.fov, canvas.width / canvas.height);
+    if (live3d) Live3D.setStopCamera(tour.rooms[room].eye, view.yaw, view.pitch, lensFov(), canvas.width / canvas.height);
     const box3d = live3d ? cover() : null;
     const onStage = (ndc) => ndc.map(([x, y]) => [box3d.left + ((x + 1) / 2) * box3d.width, box3d.top + ((1 - y) / 2) * box3d.height]);
     buttons.forEach((way) => {
@@ -753,7 +757,7 @@
     const span = rangeOf(room);
     const full = span.width >= 360;
     const { f, r, up } = axes({ yaw, pitch });
-    const [lx, ly] = lensOf(view.fov);
+    const [lx, ly] = lensOf(lensFov());
     let worst = 0;
     for (let i = 0; i <= EDGE; i += 1) {
       const s = -1 + (2 * i) / EDGE;
@@ -934,6 +938,7 @@
   /* ---------- Going from stop to stop. ---------- */
   const arrive = async (key, end) => {
     room = key;
+    give = 1;
     const stop = tour.rooms[key];
     shown = await SiteWait.on(loadPicture(key));
     view.yaw = end ? end.yaw : stop.yaw;
@@ -1278,6 +1283,20 @@
     },
     get skipMoves() { return skipMoves; },
     set skipMoves(value) { skipMoves = !!value; try { localStorage.setItem('wareef-moves', skipMoves ? 'off' : 'on'); } catch (error) { /* private mode */ } },
+    /* The pull to leave the room (ui.js), 0..1: two fingers no longer turn the view, and the room draws back a little, never
+       past the edge of a part-circle picture. */
+    pullBack(k) {
+      if (drag) endDrag();
+      if (busy || !room || !shown) return;
+      const was = give;
+      give = 1;
+      if (k > 0) {
+        const allowed = rangeOf(room).width >= 360 ? Infinity : Math.max(overflow(view.yaw, view.pitch), 0) + 1e-6;
+        give = 1 + 0.09 * k * (2 - k);
+        while (give > 1 && overflow(view.yaw, view.pitch) > allowed) give = give > 1.005 ? 1 + (give - 1) * 0.7 : 1;
+      }
+      if (give !== was) redraw();
+    },
     /* The doorway pointed at, taken (the wheel up in a room, ui.js); false if none is lit. */
     takeHot() { if (waysOff || busy || !hotWay || hotWay.element.hidden) return false; window.dispatchEvent(new CustomEvent('walk-door')); hotWay.act(); return true; },
     get waysOff() { return waysOff; },

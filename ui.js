@@ -322,6 +322,9 @@
   root.querySelectorAll('[data-el]').forEach((node) => { $[node.dataset.el] = node; });
 
   /* ---------- Language, sound, full screen ---------- */
+  /* A button's spoken name starts with the word it shows, so voice control finds it by that word. */
+  const spoken = (shown, does) => `${shown}${ar() ? '، ' : ', '}${does}`;
+  const nameFloorBtn = () => $.floorBtn.setAttribute('aria-label', spoken($.floorBtnText.textContent, t('floorPick')));
   const paint = () => {
     root.querySelectorAll('[data-t]').forEach((node) => { node.textContent = t(node.dataset.t); });
     if (window.__paintDevice) window.__paintDevice();
@@ -336,9 +339,9 @@
     $.introSkip.setAttribute('aria-label', t('skipIntro'));
     labelsLevel = -1;
     $.infoBtn.setAttribute('aria-label', t('details'));
-    $.floorBtn.setAttribute('aria-label', t('floorPick'));
-    $.prevBtn.setAttribute('aria-label', t('prev'));
-    $.nextBtn.setAttribute('aria-label', t('next'));
+    nameFloorBtn();
+    $.prevBtn.setAttribute('aria-label', spoken(t('prevShort'), t('prev')));
+    $.nextBtn.setAttribute('aria-label', spoken(t('nextShort'), t('next')));
     $.planBtn.setAttribute('aria-label', t('plan'));
     $.imagesBtn.setAttribute('aria-label', t('images'));
     $.imagesClose.setAttribute('aria-label', t('close'));
@@ -1824,6 +1827,7 @@
     paintImagesButton(room);
     const level = room && H() ? H().levelOfStop(room) : currentLevel();
     $.floorBtnText.textContent = floorShort(level || 0);
+    nameFloorBtn();
     const size = screen === 'room' ? sizeOf(room) : null;
     $.sizeChip.hidden = true; /* one info button only, the "i" (owner 12-18: "there are two infographic buttons, make only one, the icon") */
     if (size) $.sizeChip.textContent = `${t('metres', fmt(size.small), fmt(size.big))}${ar() ? '، ' : ' · '}${t('about', num(size.area))}`;
@@ -2249,8 +2253,16 @@
 
   /* ---------- Sheets: the end, the visit request, the welcome back (board 9) ---------- */
   let sheet = null;
+  /* While a sheet is open everything behind it is out of the keyboard's and screen readers' reach, except the "could not
+     load" box, which shows over the sheet. */
+  const holdBehind = (on) => {
+    [...document.body.children, ...root.children].forEach((node) => {
+      if (![root, $.layer, $.trouble].includes(node)) node.inert = on;
+    });
+  };
   const openSheet = (build, { scrim = true } = {}) => {
-    closeSheet(false);
+    const opener = sheet ? sheet.opener : document.activeElement;
+    closeSheet();
     const wrap = document.createElement('div');
     if (scrim) { const s = Object.assign(document.createElement('div'), { className: 'wx-scrim' }); wrap.append(s); }
     const el = Object.assign(document.createElement('section'), { className: 'wx-sheet' });
@@ -2258,8 +2270,9 @@
     el.setAttribute('aria-modal', 'true');
     wrap.append(el);
     $.layer.append(wrap);
-    const mine = { wrap, el, paint: () => build(el) };
+    const mine = { wrap, el, opener, paint: () => build(el) };
     sheet = mine;
+    holdBehind(true);
     build(el);
     slideToClose(el, () => { if (sheet === mine) (mine.leave || closeSheet)(); }, wrap.querySelector('.wx-scrim'));
     /* Keyboard users land on the first control; others on the sheet itself (no ring, no phone keyboard popping up). */
@@ -2268,7 +2281,7 @@
     setTimeout(() => (first || el).focus({ preventScroll: true }), 60);
     return sheet;
   };
-  const closeSheet = () => { if (!sheet) return; sheet.wrap.remove(); sheet = null; };
+  const closeSheet = () => { if (!sheet) return; sheet.wrap.remove(); sheet = null; holdBehind(false); };
   const showEnd = () => {
     const g = G();
     if (g && g.running) g.pause();
@@ -2330,8 +2343,10 @@
     const goOn = !fromEnd && !!(g && g.running && (!g.paused || g.resuming));
     if (goOn) g.pause();
     const leave = () => {
+      const opener = sheet && sheet.opener;
       closeSheet();
       if (fromEnd) { showEnd(); return; }
+      if (usingKeys) { if (visible(opener)) opener.focus({ preventScroll: true }); else keepFocus(); }
       if (goOn && g.running && g.paused) g.resume();
       paintMid();
       paintPlanBar();
@@ -2424,7 +2439,10 @@
         try { ok = await sendVisit(state); } catch (error) { ok = false; }
         state.status = ok ? 'sent' : 'failed';
         if (ok) visitDraft = null;
-        if (sheet === mine) sheet.paint();
+        if (sheet === mine) {
+          sheet.paint();
+          if (ok) { el.tabIndex = -1; el.style.outline = 'none'; el.focus({ preventScroll: true }); }
+        }
       });
     });
     mine.leave = leave;

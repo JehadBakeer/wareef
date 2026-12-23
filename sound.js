@@ -20,12 +20,12 @@
    2026-12-11, owner picked from a samples page (styles A Apple-like, B car screen, C property film): "a mix of a and
    c": A1 hover (ONE tap of it), A2 button click, C3 room card, C4 every move (floor in/out, floor to floor, between
    stops, room in/out), A5 site opening. All Pixabay, Pixabay Content License (commercial use, no credit):
-   ui-hover-tap.mp3 = "Smartphone Touchscreen tap Sound Effect" by Desastar (sound-effects ...-585926),
-   ui-tap.mp3 = "iPhone taps" by freesound_community (...-33963), card-whoosh.mp3 = "Soft luxury air whoosh #8" by
+   ui-hover-tap.wav = "Smartphone Touchscreen tap Sound Effect" by Desastar (sound-effects ...-585926),
+   ui-tap-*.wav = "iPhone taps" by freesound_community (...-33963), card-whoosh.mp3 = "Soft luxury air whoosh #8" by
    Sdanezis (...-592506), move-whoosh.mp3 = "Soft luxury air whoosh #5" by Sdanezis (...-592509),
    glass-knock.mp3 = "Glass Knock 1" by floraphonic (...-189096). Earlier sets are in the Recycle Bin.
    Music, 2026-12-11: owner picked K4 from the samples page (chosen with Saudi clients and the Arabic voice-over in
-   mind): bed.mp3 = "Luxury" by AtlasAudio (pixabay.com/music/religious-theme-luxury-luxury-music-576645/, Pixabay
+   mind): bed-light.mp3 = "Luxury" by AtlasAudio (pixabay.com/music/religious-theme-luxury-luxury-music-576645/, Pixabay
    Content License). It dips to a third while the guide speaks (Sound.duck). */
 (() => {
   const FILES = ['in', 'out', 'glide', 'move', 'enter', 'leave', 'card', 'card-close', 'tick', 'pull', 'hover', 'open'];

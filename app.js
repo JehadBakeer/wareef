@@ -641,7 +641,7 @@
     return houseJob;
   };
   /* What the other films wait for: the house in, or not coming, or a line so slow that they should not wait longer. */
-  const afterHouse = () => Promise.race([houseFiles().catch(() => {}), wait(60000)]);
+  const afterHouse = () => Promise.race([fetchFloors()[0].then(houseFiles).catch(() => {}), wait(60000)]);
   const started = new Promise((done) => { if (window.SiteStarted) done(); else window.addEventListener('site-start', done, { once: true }); });
   /* The first floor's film, then the house, then the other films, all from Start on (2026-12-23: nothing of them is
      downloaded for someone who never presses it); they come in while the opening plays. */
@@ -1984,7 +1984,7 @@
     stripList = list;
     strip.replaceChildren(...list.map((item, i) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', title: 'See this view' });
-      button.append(Object.assign(document.createElement('img'), { src: item.file, alt: '' }));
+      button.append(Object.assign(document.createElement('img'), { loading: 'lazy', src: item.file, alt: '' })); /* lazy: the new interface hides this strip, and its pictures were all fetched on every arrival, beside the rooms (2026-12-23) */
       button.addEventListener('click', () => (showing === i ? closeStill() : openStill(i)));
       button.addEventListener('pointerdown', (event) => event.stopPropagation());
       return button;

@@ -1,6 +1,6 @@
 /* The live site's 3D, drawn live over the rendered site's pictures (2026-12-05, owner: "Masks render normally, live; same
-   with the fog for the rooms and the highlights for the node buttons"). The live site's own model (models\house.glb,
-   env.glb, model.json, copied from Prototype 4 (live)) is put together as the live site does it (building.js: each floor
+   with the fog for the rooms and the highlights for the node buttons"). The live site's own model (models\house-light.glb,
+   env-light.glb, its shapes alone, made by docs/slim-models.py, model.json, copied from Prototype 4 (live)) is put together as the live site does it (building.js: each floor
    at its height, the roof, the plot, the neighbourhood, the planting), and never drawn shaded: it is drawn only into the
    depth buffer, so whatever stands in front hides what is behind, and over that, through a camera matched to the picture
    on screen, the live site's own effects:
@@ -186,7 +186,7 @@
       const got = { house: 0, env: 0, model: 0 };
       const tell = (key) => (n, total) => { got[key] = n; sizes[key] = total || sizes[key]; onProgress(got.house + got.env + got.model, sizes.house + sizes.env + sizes.model); };
       const [houseBytes, envBytes, modelBytes] = await Promise.all([
-        fetchBytes('models/house.glb', tell('house')), fetchBytes('models/env.glb', tell('env')), fetchBytes('models/model.json', tell('model')),
+        fetchBytes('models/house-light.glb', tell('house')), fetchBytes('models/env-light.glb', tell('env')), fetchBytes('models/model.json?v=20261223l', tell('model')),
       ]);
       const model = JSON.parse(new TextDecoder().decode(modelBytes));
       if (model.bases) BASES = model.bases;
@@ -234,7 +234,7 @@
       [buildingRoot, siteRoot].forEach(toDepth);
       floors.forEach((floor) => floor.hits.forEach((hit) => { hit.material = new THREE.MeshBasicMaterial({ visible: false }); }));
       scene.updateMatrixWorld(true);
-      centreTable();
+      if (model.centres) table = model.centres; else centreTable(); /* measured on the full model (docs/slim-models.py) */
       return true;
     })();
     return ready;
@@ -1176,7 +1176,7 @@
     load, prepare, canvas, bandCanvas, ok: () => !!renderer && !!table,
     drawOrbit, pickOrbit, tipOf, clear: clearAll,
     showPlan, setRooms, drawPlan, hidePlan, fitPlan, mistOn: () => mistOn, fogStats,
-    setStopCamera, projectStop,
+    setStopCamera, projectStop, get centres() { return table; },
     debug: { scene, floors, orbitCamera, posePlan, planShift, GLOW, roomShapes },
   };
 })();

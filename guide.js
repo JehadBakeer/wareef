@@ -194,10 +194,21 @@
     /* The first two lines at once; the rest once the site is up (owner 12-18: "the voice started but the animation froze"). */
     /* (PERFORMANCE PHASE 01: and only once Start is pressed, so the other lines never compete with what the start
        screen waits for) */
-    const quiet = async () => {
-      while (!window.SiteReady || !window.SiteStarted) await new Promise((done) => setTimeout(done, 400));
-    };
-    (async () => { let n = 0; for (const file of [...new Set(order)]) { if (n++ >= 2) await quiet(); voiceOf(file); await fetchWhole(file); } })();
+    const until = async (yes) => { while (!yes()) await new Promise((done) => setTimeout(done, 400)); };
+    /* From the third line on: after Start. From the fifth on: after the turning house too (2026-12-23), a minute after
+       Start at most; a line needed before that is fetched when it is said (ready). */
+    const houseIn = () => window.SiteOrbitLive || window.SiteHouseProgress === null || window.SiteHouseProgress >= 0.95;
+    (async () => {
+      let n = 0;
+      let latest = 0;
+      for (const file of [...new Set(order)]) {
+        n += 1;
+        if (n > 2) await until(() => window.SiteReady && window.SiteStarted);
+        if (n > 4) { latest = latest || performance.now() + 60000; await until(() => houseIn() || performance.now() > latest); }
+        voiceOf(file);
+        await fetchWhole(file);
+      }
+    })();
   };
   /* Waits until a line's file is fully downloaded (a minute at most) and its player points at that copy. */
   const ready = async (file) => {

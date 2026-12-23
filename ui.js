@@ -54,8 +54,6 @@
     loading: ['جاري تجهيز الجولة', 'Getting the tour ready'],
     /* What is coming in on the loading page, by app.js's window.SiteLoadStage (owner 12-22: "make the loading say what its loading") */
     loadFilm: ['جارٍ تحميل الفيلم الافتتاحي', 'Loading the opening film'],
-    loadModel: ['جارٍ تحميل نموذج المنزل', 'Loading the house model'],
-    loadFloors: ['جارٍ تجهيز أدوار المنزل', 'Preparing the floors'],
     loadStill: ['جارٍ تحميل صورة المنزل', 'Loading the view of the house'],
     startTour: ['ابدأ الجولة', 'Start the tour'],
     guided: ['ابدأ الجولة المرشدة', 'Start the guided tour'],
@@ -666,6 +664,8 @@
     paintLoad();
     $.load.classList.add('is-ready');
     $.playBtn.hidden = false;
+    window.SiteViewUp = true;
+    window.dispatchEvent(new CustomEvent('site-view'));
   };
   let siteGo = false;
   const startSite = async () => {
@@ -776,6 +776,7 @@
     if (screen === 'rest') return;
     paintRest();
     setScreen('rest');
+    window.dispatchEvent(new CustomEvent('site-rest'));
     setBar(true);
     afterFacade();
   };
@@ -800,10 +801,11 @@
     const h = H();
     setTimeout(() => { try { h.keepRest(); } catch (error) { /* loading later is fine */ } }, 600);
   };
-  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs, the
-     opening film and the 3D model the floor lights use (window.SiteLiveReady). */
+  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs: the
+     opening film and the house's pictures (window.SiteFirstView). The model for the floor lights comes right after
+     (2026-12-23), the rest from the press on. */
   const beginWhenAll = () => {
-    Promise.resolve(window.SiteLiveReady).then(begin, begin);
+    Promise.resolve(window.SiteFirstView).then(begin, begin);
   };
   if (window.SiteReady) beginWhenAll(); else window.addEventListener('site-ready', beginWhenAll, { once: true });
 

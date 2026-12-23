@@ -735,6 +735,11 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
 .wx-sheet, .wx-details { overscroll-behavior: contain; }
 .wx-sheet::before, .wx-details:not(.is-desk)::before { cursor: grab; }
 
+/* Message us on WhatsApp, in the visit form (a placeholder until the number is in ui.js CONTACT) */
+.wx-wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.wx-wa svg { width: 20px; height: 20px; }
+@media (hover: hover) { .wx-wa:hover { color: #fff !important; } }
+
 /* The bottom bar while the visitor looks around a room (ui.js, 2026-12-23): two thirds of its size, sitting on the same
    bottom edge, with the progress line and the guide's words following it down. Drawn by scale only, so the turning view
    is never laid out again. */

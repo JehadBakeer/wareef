@@ -2460,7 +2460,26 @@
      house"; once full it turns yellow, the phone ticks (vibration + tap sound) and reads "let go to leave"; letting go
      then leaves the floor the normal way, letting go early springs back. The wheel and the trackpad "let go" when they
      stop for a moment. */
+  /* 12-23 owner ("make a threshold for zooming out of the rooms just like the one in the floor plan; add to both vibration
+     and sound"): a room is left for its plan by the same pull, ring and "let go", and both give a tap that can be heard and,
+     where the phone allows it, felt. pullOn is the screen the pull began on. */
   const PULL = 120;
+  let pullOn = null;
+  /* iPhones have no navigator.vibrate; flipping a hidden switch taps there on iOS 17.4 to 26.4 (Apple closed it to scripts in
+     26.5, where this does nothing). */
+  const buzz = () => {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(30); return; }
+      if (!(window.SiteTouch && SiteTouch.touch) || !('switch' in HTMLInputElement.prototype)) return;
+      const label = document.createElement('label');
+      label.style.display = 'none';
+      label.innerHTML = '<input type="checkbox" switch>';
+      label.addEventListener('click', (event) => event.stopPropagation());
+      document.head.append(label);
+      label.click();
+      label.remove();
+    } catch (error) { /* not on this device */ }
+  };
   let pull = 0;
   let pullTimer = 0;
   let pullAnim = 0;
@@ -2472,9 +2491,26 @@
   $.plan.append(pullEl);
   const paintPull = () => {
     const k = Math.min(1, pull / PULL);
-    if (pull <= 0.5) { pullEl.hidden = true; if (pv && pv.zoom < 1) { pv.zoom = 1; applyPlan(); } return; }
-    pullEl.hidden = false;
-    if (cardBox) {
+    const inRoom = pullOn === 'room';
+    if (pull <= 0.5) {
+      pullEl.hidden = true;
+      pullArmed = false;
+      pullEl.classList.remove('is-armed');
+      if (inRoom) { if (W()) W().pullBack(0); } else if (pv && pv.zoom < 1) { pv.zoom = 1; applyPlan(); }
+      return;
+    }
+    if (pullEl.hidden) {
+      pullEl.hidden = false;
+      const home = inRoom ? root : $.plan;
+      if (pullEl.parentNode !== home) home.append(pullEl);
+      if (inRoom) {
+        /* over the room's bottom bar, and over the guide's words when they show */
+        const st = stageRect();
+        pullEl.style.left = `${st.width / 2}px`;
+        pullEl.style.top = `${$.bottom.getBoundingClientRect().top - st.top - 12}px`;
+      }
+    }
+    if (!inRoom && cardBox) {
       const pb = (pv && pv.pad && pv.pad.b) || 0;
       pullEl.style.left = `${cardBox.x + cardBox.w / 2}px`;
       pullEl.style.top = `${cardBox.y + cardBox.h - pb - 16}px`;
@@ -2485,19 +2521,38 @@
       pullArmed = armed;
       pullEl.classList.toggle('is-armed', armed);
       if (armed) {
-        try { if (navigator.vibrate) navigator.vibrate(14); } catch (error) { /* not on this device */ }
-        if (window.Sound) Sound.play('tick');
+        buzz();
+        if (window.Sound) Sound.play('pull');
       }
+    }
+    if (inRoom) {
+      pullEl.querySelector('span').textContent = armed ? (ar() ? 'اترك لفتح المخطط' : 'Let go to open the floor plan') : (ar() ? 'واصل لفتح المخطط' : 'Keep going to open the floor plan');
+      if (W()) W().pullBack(k);
+      return;
     }
     pullEl.querySelector('span').textContent = armed ? (ar() ? 'اترك للخروج من المنزل' : 'Let go to leave the house') : (ar() ? 'واصل للخروج من المنزل' : 'Keep going to leave the house');
     /* the plan gives a little, more slowly the further it goes */
     if (pv) { pv.zoom = 1 - 0.06 * k * (2 - k); applyPlan(); }
   };
-  const pullRelease = () => {
+  const canPull = () => (screen === 'room' ? !acting && !imagesOpen && !detailsOpen && !menuOpen && !sheet : !!H() && !H().busy && H().mode === 'floor');
+  const pullRelease = (leave = true) => {
     clearTimeout(pullTimer);
     cancelAnimationFrame(pullAnim);
     const h = H();
-    if (pullArmed && h && !h.busy && h.mode === 'floor') {
+    /* the guide moved on to another screen during the pull */
+    if (pullOn !== screen) { pull = 0; paintPull(); return; }
+    if (leave && pullArmed && pullOn === 'room' && canPull()) {
+      /* the room stays drawn back while it fades to the plan */
+      pull = 0;
+      pullArmed = false;
+      pullEl.classList.remove('is-armed');
+      pullEl.hidden = true;
+      wheelUntil = performance.now() + 100000;
+      unlockAll();
+      openPlanFromRoom().finally(() => { if (W()) W().pullBack(0); });
+      return;
+    }
+    if (leave && pullArmed && pullOn === 'plan' && h && !h.busy && h.mode === 'floor') {
       pull = 0;
       pullArmed = false;
       pullEl.classList.remove('is-armed');
@@ -2522,9 +2577,9 @@
     pullAnim = requestAnimationFrame(back);
   };
   const pullSet = (v) => {
-    const h = H();
-    if (!h || h.busy || h.mode !== 'floor') return;
+    if (!canPull()) return;
     cancelAnimationFrame(pullAnim);
+    if (pullOn !== screen) { pull = 0; paintPull(); pullOn = screen; }
     pull = clamp(v, 0, PULL * 1.1);
     paintPull();
   };
@@ -2578,6 +2633,8 @@
         pullBy(dy);
         return;
       }
+      /* in a room, pinched closed pulls the way out to the plan */
+      if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy); return; }
       pinchSum += dy;
       if (Math.abs(pinchSum) < 4) return;
       const into = pinchSum < 0;
@@ -2592,6 +2649,7 @@
       pullBy(dy * 0.8);
       return;
     }
+    if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy * 0.8); return; }
     wheelSum += dy;
     if (Math.abs(wheelSum) < 36) return;
     const into = wheelSum < 0;
@@ -2599,15 +2657,29 @@
     wheelUntil = now + 100000;
     wheelStep(into);
   }, { passive: false });
-  /* Two fingers drawn together in a room step out to the floor's plan, as the wheel down (the old site's pinch). */
+  /* Two fingers drawn together in a room pull the way out to the floor's plan, as on the plan itself: let go once the ring
+     is full to leave, before that it springs back. Fingers that began close together need less travel. */
   let pinchFrom = null;
   const fingerGap = (list) => Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY);
-  document.addEventListener('touchstart', (event) => { pinchFrom = event.touches.length === 2 && screen === 'room' && !imagesOpen ? fingerGap(event.touches) : null; }, { capture: true, passive: true });
+  document.addEventListener('touchstart', (event) => {
+    if (pinchFrom !== null) { pinchFrom = null; pullRelease(false); }
+    if (event.touches.length !== 2 || screen !== 'room' || !canPull()) return;
+    pinchFrom = fingerGap(event.touches);
+    if (W()) W().pullBack(0);
+  }, { capture: true, passive: true });
   document.addEventListener('touchmove', (event) => {
     if (pinchFrom === null || event.touches.length !== 2 || screen !== 'room') return;
-    if (fingerGap(event.touches) < pinchFrom * 0.65) { pinchFrom = null; openPlanFromRoom(); }
+    const gap = fingerGap(event.touches);
+    if (gap > pinchFrom) pinchFrom = gap;
+    pullSet((pinchFrom - gap) * Math.max(0.9, PULL / (0.6 * pinchFrom)));
   }, { capture: true, passive: true });
-  document.addEventListener('touchend', (event) => { if (event.touches.length < 2) pinchFrom = null; }, { capture: true, passive: true });
+  const pinchEnd = (event) => {
+    if (pinchFrom === null || event.touches.length >= 2) return;
+    pinchFrom = null;
+    pullRelease(event.type === 'touchend');
+  };
+  document.addEventListener('touchend', pinchEnd, { capture: true, passive: true });
+  document.addEventListener('touchcancel', pinchEnd, { capture: true, passive: true });
 
   /* The doorways between stops are back (2026-12-17, owner: "keep the way i could move in the site"): in a room the
      visitor can go through any doorway; doing so ends the guide's run, and Next picks it up from the room reached. */

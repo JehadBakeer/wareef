@@ -389,10 +389,9 @@
   };
   $.mute.addEventListener('click', toggleSound);
   $.muteRoom.addEventListener('click', toggleSound);
-  /* The moves between rooms on or off (2026-12-17, owner: "chose whether to skip the transitions and end up at the next
-     stop or go through them, make that a switch"); kept for the next visit (walkthrough.js skipMoves). */
   /* Settings (owner 12-18: "a settings button, put in it the skip transitions and skip images and the speed the guide
-     talks"): one gear in the top corner and in the room's top row; the moves switch moved in here. Kept for the next visit. */
+     talks"): one gear in the top corner and in the room's top row. Kept for the next visit. The moves switch is gone with
+     the films between rooms (2026-12-23). */
   const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
   const SPEEDS = [0.75, 1, 1.25, 1.5];
   const switchRow = (key, label, on) => `<button type="button" class="wx-set-row" role="switch" aria-checked="${on}" data-set="${key}"><span>${label}</span><i class="wx-switch${on ? ' is-on' : ''}"><b></b></i></button>`;
@@ -400,10 +399,8 @@
     [$.setBtn, $.setBtn2].forEach((b) => { b.innerHTML = GEAR; b.title = ar() ? 'الإعدادات' : 'Settings'; b.setAttribute('aria-label', b.title); });
     if ($.settings.hidden) return;
     const g = G();
-    const w = W();
     const sp = g ? g.speed : 1;
     $.settings.innerHTML = `<h3>${ar() ? 'الإعدادات' : 'Settings'}</h3>`
-      + switchRow('moves', ar() ? 'الانتقال بين الغرف' : 'Moves between rooms', !(w && w.skipMoves))
       + switchRow('pics', ar() ? 'صور الغرف أثناء الجولة' : 'Pictures in the tour', !(g && g.skipPictures))
       + `<div class="wx-set-speed"><span>${ar() ? 'سرعة المرشد' : 'Guide speed'}</span><div>${SPEEDS.map((v) => `<button type="button" data-speed="${v}" class="${Math.abs(v - sp) < 0.01 ? 'is-on' : ''}" aria-pressed="${Math.abs(v - sp) < 0.01}">${ar() ? num(v) : v}×</button>`).join('')}</div></div>`;
   };
@@ -428,8 +425,6 @@
     const row = e.target.closest('[data-set]');
     const sp = e.target.closest('[data-speed]');
     const g = G();
-    const w = W();
-    if (row && row.dataset.set === 'moves' && w) w.skipMoves = !w.skipMoves;
     if (row && row.dataset.set === 'pics' && g) g.skipPictures = !g.skipPictures;
     if (sp && g) g.speed = Number(sp.dataset.speed);
     paintMoves();

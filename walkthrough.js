@@ -835,7 +835,6 @@
   /* The new interface (2026-12-17, owner's UI boards PDF): moving between rooms is the player's next / previous, so the
      doorways are neither drawn nor pressed (waysOff); a pause holds the guide's turns and the move films (paused). */
   let waysOff = true;
-  let skipMoves = (() => { try { return localStorage.getItem('wareef-moves') === 'off'; } catch (error) { return false; } })();
   let paused = false;
   /* counts the guide's looks, so that a move or a newer look ends the one before */
   let looks = 0;
@@ -1159,14 +1158,14 @@
     canvas.style.opacity = '1';
     setTimeout(() => { canvas.style.transition = ''; }, 220);
   };
-  /* Between rooms the films play, but for leaving bedrooms 02, 03 and 04, which is a quick fade (2026-12-22, owner on the
-     fades: "meant only the bedrooms in the first floor", "its one way then transitions"), as is any trip through several
-     stops. In a fade the view on screen melts straight into the next stop, on the view its film would have landed on; the
-     old view is held as a copy over the canvas and fades. The films not played stay in moves/ and in tour.json, unread. */
+  /* Every way between rooms is a quick fade, on all floors (2026-12-23, owner: "remove the moves from the site", "make
+     transintioning through the rooms a fade"). The view on screen melts straight into the next stop, on the view its film
+     used to land on; the old view is held as a copy over the canvas and fades. The films (moves/) are off the site: they
+     are in the owner's backup "with moves" and in git at 88bd854. tour.json still lists them, unread; playMove stays for
+     a film added later (put its folder back and take out the line that empties link.clips below). */
   /* One way (2026-12-22, owner: "bedrooms that are not the primary have no going back to the hall"): these bedrooms show no
      button back to the upper hall; the way on is Next or the floor plan. The guided tour still finds its way by the link. */
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
-  const hasFilm = (link) => !ONE_WAY.includes(link.from);
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
   const fadeTo = async (link) => {
@@ -1199,8 +1198,7 @@
     if (window.dragHint && window.dragHint.hold) window.dragHint.hold(true);
     const link = path[path.length - 1];
     try {
-      /* (skipMoves: the films switched off in the settings) */
-      if (path.length === 1 && link.clips.length && !skipMoves) await playMove(link);
+      if (path.length === 1 && link.clips.length) await playMove(link);
       else await fadeTo(link);
     } catch (error) {
       if (error !== CUT) console.warn(error);
@@ -1240,8 +1238,8 @@
          on a bad connection). */
       /* (2026-12-18: the files sit in a folder per floor, 0-ground / 1-first / 2-roof; a stop whose picture is already
          phone-sized, as the photoreal ground floor ones, names it in phoneImage and has no copy in shots/phone/.) */
-      /* A move that fades has no film: nothing of it is fetched. */
-      tour.links.forEach((link) => { if (!hasFilm(link)) link.clips = []; });
+      /* Every move fades: no film is listed, so none is fetched. */
+      tour.links.forEach((link) => { link.clips = []; });
       if (PHONE) tour.links.forEach((link) => (link.clips || []).forEach((clip) => { if (/^moves\/(?!phone\/).+\.mp4$/.test(clip.file)) clip.file = clip.file.replace('moves/', 'moves/phone/'); }));
       if (PHONE) Object.values(tour.rooms).forEach((stop) => { if (stop.phoneImage) stop.image = stop.phoneImage; else if (stop.image && /^shots\/(?!phone\/).+\.jpg$/.test(stop.image)) stop.image = stop.image.replace('shots/', 'shots/phone/'); });
       loading.classList.add('off');
@@ -1323,8 +1321,6 @@
       paused = !!value;
       if (motion && motion.video) { if (paused) motion.video.pause(); else motion.video.play().catch(() => {}); }
     },
-    get skipMoves() { return skipMoves; },
-    set skipMoves(value) { skipMoves = !!value; try { localStorage.setItem('wareef-moves', skipMoves ? 'off' : 'on'); } catch (error) { /* private mode */ } },
     /* The pull to leave the room (ui.js), 0..1: two fingers no longer turn the view, and the room draws back a little, never
        past the edge of a part-circle picture. */
     pullBack(k) {

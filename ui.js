@@ -1965,6 +1965,62 @@
   let detailsOpen = false;
   let detailsResume = false;
   let detailsEl = null;
+  /* The grey handle on top of a sheet works (owner 12-23: "is this slidable, if not make it so"): the sheet follows the
+     finger down, from the handle or from anywhere on it while it is not scrolled; let go far enough or fast enough and it
+     closes, else it goes back up. A mouse can pull the handle. Sheets without a handle (large screens) stay put. */
+  const slideToClose = (el, close, scrim = null) => {
+    let from = null;
+    let pulling = false;
+    let closing = false;
+    let last = null;
+    const hasHandle = () => getComputedStyle(el, '::before').display !== 'none';
+    const place = (y, ms) => {
+      el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : 'none';
+      el.style.transform = y ? `translateY(${y}px)` : '';
+      if (scrim) { scrim.style.transition = ms ? `opacity ${ms}ms ease` : 'none'; scrim.style.opacity = String(1 - Math.min(1, y / el.offsetHeight)); }
+    };
+    const begin = (x, y, at) => { from = closing || el.scrollTop > 0 || !hasHandle() ? null : { x, y }; pulling = false; last = { y, at, speed: 0 }; };
+    const move = (x, y, at) => {
+      if (!from) return false;
+      const dy = y - from.y;
+      if (!pulling) {
+        if (Math.hypot(dy, x - from.x) < 4) return false;
+        if (dy < Math.abs(x - from.x)) { from = null; return false; }
+        pulling = true;
+        el.style.animation = 'none';
+        if (scrim) scrim.style.animation = 'none';
+      }
+      if (at > last.at) last = { y, at, speed: (y - last.y) / (at - last.at) };
+      place(Math.max(0, dy), 0);
+      return true;
+    };
+    const end = (y, cancelled, at = 0) => {
+      if (!from || !pulling) { from = null; return; }
+      const dy = y - from.y;
+      from = null;
+      pulling = false;
+      const fast = at - last.at < 80 && last.speed > 0.5 && dy > 24;
+      if (cancelled || !(fast || dy > Math.min(130, el.offsetHeight * 0.3))) { place(0, 240); return; }
+      closing = true;
+      place(el.offsetHeight + 40, 220);
+      setTimeout(() => { if (el.isConnected) close(); }, 200);
+    };
+    el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp); else end(0, true); }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (move(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp) && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchend', (e) => end(e.changedTouches[0].clientY, false, e.timeStamp));
+    el.addEventListener('touchcancel', () => end(0, true));
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.clientY - el.getBoundingClientRect().top > 32) return;
+      begin(e.clientX, e.clientY, e.timeStamp);
+      if (!from) return;
+      e.preventDefault();
+      const drag = (m) => move(m.clientX, m.clientY, m.timeStamp);
+      const up = (m) => { removeEventListener('pointermove', drag); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); end(m.clientY, m.type === 'pointercancel', m.timeStamp); };
+      addEventListener('pointermove', drag);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', up);
+    });
+  };
   const roomFacts = (key) => {
     const h = H();
     const level = h.levelOfStop(key);
@@ -2048,6 +2104,7 @@
     detailsEl.setAttribute('role', 'dialog');
     detailsEl.setAttribute('aria-labelledby', 'wx-details-title');
     $.layer.append(detailsEl);
+    slideToClose(detailsEl, () => closeDetails(true));
     fillDetails();
     detailsEl.querySelector('[data-x="close"]').focus({ preventScroll: true });
     paintMid();
@@ -2181,8 +2238,10 @@
     el.setAttribute('aria-modal', 'true');
     wrap.append(el);
     $.layer.append(wrap);
-    sheet = { wrap, el, paint: () => build(el) };
+    const mine = { wrap, el, paint: () => build(el) };
+    sheet = mine;
     build(el);
+    slideToClose(el, () => { if (sheet === mine) (mine.leave || closeSheet)(); }, wrap.querySelector('.wx-scrim'));
     /* Keyboard users land on the first control; others on the sheet itself (no ring, no phone keyboard popping up). */
     const first = usingKeys ? el.querySelector('input, .wx-main') : null;
     if (!first) { el.tabIndex = -1; el.style.outline = 'none'; }
@@ -2211,6 +2270,7 @@
   const VISIT_EVERY_MS = 10000;
   const VISIT_WHEN = [['day', 'whenDay', 'Within a day'], ['week', 'whenWeek', 'Within a week'], ['two-weeks', 'whenTwoWeeks', 'Within two weeks'], ['month', 'whenMonth', 'Within a month']];
   let visitAt = 0;
+  let visitDraft = null; /* what was typed, kept while the page is open, so a form slid away by accident loses nothing */
   const visitWait = () => clamp(VISIT_EVERY_MS - (Date.now() - (visitAt || Number(store.get('wareef-visit-at')) || 0)), 0, VISIT_EVERY_MS);
   const plainDigits = (text) => text.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
   const sendVisit = async (state) => {
@@ -2245,7 +2305,7 @@
       paintMid();
       paintPlanBar();
     };
-    const state = { name: '', phone: '', whatsapp: '', when: '', honey: '', status: '', error: '' };
+    const state = { name: '', phone: '', whatsapp: '', when: '', ...visitDraft, honey: '', status: '', error: '' };
     let mine = null;
     mine = openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-visit-title');
@@ -2287,6 +2347,16 @@
       };
       let sending = false;
       countDown();
+      form.addEventListener('input', (event) => {
+        /* English digits as they are typed or filled in, on an Arabic keyboard too (owner 12-23: "force english numbers") */
+        const box = event.target;
+        if (box.type === 'tel' && plainDigits(box.value) !== box.value) {
+          const at = box.selectionStart;
+          box.value = plainDigits(box.value);
+          if (at != null) box.setSelectionRange(at, at);
+        }
+        visitDraft = { name: form.elements.name.value, phone: form.elements.phone.value, whatsapp: form.elements.whatsapp.value, when: form.elements.when.value };
+      });
       form.addEventListener('change', () => { form.querySelector('.wx-when').removeAttribute('data-bad'); });
       if (state.status === 'failed') setTimeout(() => { const m = el.querySelector('[data-x="msg"]'); if (m) m.focus({ preventScroll: true }); }, 80);
       el.querySelector('[data-x="cancel"]').addEventListener('click', leave);
@@ -2320,6 +2390,7 @@
         let ok = false;
         try { ok = await sendVisit(state); } catch (error) { ok = false; }
         state.status = ok ? 'sent' : 'failed';
+        if (ok) visitDraft = null;
         if (sheet === mine) sheet.paint();
       });
     });

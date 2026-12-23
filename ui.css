@@ -730,3 +730,7 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
 }
 @media (max-height: 500px) { .wx-roomline .wx-book { margin-top: 8px; min-height: 40px; } }
 @media (max-width: 360px) { .wx-book { padding: 0 13px; font-size: 14px; } .wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { padding: 0 14px; font-size: 14px; } }
+
+/* The sheets with a handle slide down to close (ui.js slideToClose); the page behind never moves with them. */
+.wx-sheet, .wx-details { overscroll-behavior: contain; }
+.wx-sheet::before, .wx-details:not(.is-desk)::before { cursor: grab; }

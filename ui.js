@@ -164,7 +164,6 @@
   const floorTitle = (level) => (ar() ? FLOORS[level][1] : FLOORS[level][2]);
   const ROOMS = {
     outside: ['أمام الفيلا', 'In front of the villa'],
-    hall: ['المدخل الرئيسي', 'Main entrance'],
     majlis: ['المجلس', 'Majlis'],
     dining: ['غرفة الطعام', 'Dining room'],
     courtyard: ['الفناء الداخلي', 'Inner courtyard'],

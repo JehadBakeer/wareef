@@ -38,15 +38,13 @@
       { from: 6.18, to: 8.28, looks: [[1.72, 115, 1, 2.2]] },
       { from: 8.56, to: 10.31 },
     ] },
-    { id: 'entry', file: '06_entrance.mp3', stop: 'hall', from: 'outside', steps: [
-      { from: 0, to: 1.9, looks: [[1.6, -112, -11, 1.3]] },
-      { from: 2.31, to: 3.74, looks: [[1.3, 153.3, -5, 1.5]] },
-      { from: 3.98, to: 6.72 },
-      /* "And here are the guest WC and washbasins": the WC, then the basins, as he names them. */
-      { from: 7.04, to: null, pics: [[0.74, 1], [2.09, 2]], afterLooks: true },
-    ] },
-    { id: 'majlis', file: '07_majlis.mp3', stop: 'majlis', from: 'hall', steps: [
+    /* No stop at the entrance (2026-12-23, owner: "remove the entrance node and connect the outside with the majlis"): the
+       walk goes from the street straight into the majlis; of the entrance's recording only the guest WC and basins are
+       still played, in the majlis. */
+    { id: 'majlis', file: '07_majlis.mp3', stop: 'majlis', from: 'outside', steps: [
       { from: 0, to: 4.86, looks: [[0, -49.79, -11, 1.2]] },
+      /* "And here are the guest WC and washbasins": the WC, then the basins, as he names them. */
+      { file: '06_entrance.mp3', from: 7.04, to: null, pics: [[0.74, 4], [2.09, 5]], afterLooks: true },
     ] },
     { id: 'dining', file: '08_dining_room.mp3', stop: 'dining', from: 'majlis', steps: [
       { from: 0, to: 4.05 },
@@ -192,7 +190,7 @@
   const preloadVoices = () => {
     if (preloading) return;
     preloading = true;
-    const order = ['01_opening.mp3', '02_orbit.mp3', '03_ground_floor_intro.mp3', ...PARTS.map((p) => p.file), '13_kitchen_transition.mp3'];
+    const order = ['01_opening.mp3', '02_orbit.mp3', '03_ground_floor_intro.mp3', ...PARTS.flatMap((p) => [p.file, ...p.steps.map((s) => s.file).filter(Boolean)]), '13_kitchen_transition.mp3'];
     /* The first two lines at once; the rest once the site is up (owner 12-18: "the voice started but the animation froze"). */
     /* (PERFORMANCE PHASE 01: and only once Start is pressed, so the other lines never compete with what the start
        screen waits for) */
@@ -343,11 +341,13 @@
     alive(token);
   };
   /* Pictures shown at set words (owner 12-11: "align what he says with what is shown"): [time into the step, picture]. */
+  /* A step may play a line from another part's recording. */
+  const lineFile = (part, step) => step.file || part.file;
   const timedPictures = async (token, part, step, list, line) => {
     const h = H();
     let last = performance.now();
     for (const [at, index] of list) {
-      await untilAudio(token, part.file, step.from + at, line);
+      await untilAudio(token, lineFile(part, step), step.from + at, line);
       h.openStill(index);
       last = performance.now();
     }
@@ -359,19 +359,19 @@
   const playStep = async (token, part, step, ctx) => {
     if (locked && window.dragHint && window.dragHint.hold) window.dragHint.hold(true);
     const line = { done: false };
-    const jobs = [say(token, part.file, step.from, step.to).finally(() => { line.done = true; })];
+    const jobs = [say(token, lineFile(part, step), step.from, step.to).finally(() => { line.done = true; })];
     (step.looks || []).forEach(([at, yaw, pitch, seconds]) => {
       ctx.looks = ctx.looks.then(async () => {
-        await untilAudio(token, part.file, step.from + at, line);
+        await untilAudio(token, lineFile(part, step), step.from + at, line);
         looking += 1;
         try { await W().look(yaw, pitch, seconds); } finally { looking -= 1; }
       });
     });
     (step.lights || []).forEach(([at, names]) => {
-      jobs.push((async () => { await untilAudio(token, part.file, step.from + at, line); H().lightRooms(names); })());
+      jobs.push((async () => { await untilAudio(token, lineFile(part, step), step.from + at, line); H().lightRooms(names); })());
     });
     (step.facts || []).forEach(([at, fact]) => {
-      jobs.push((async () => { await untilAudio(token, part.file, step.from + at, line); if (fact) showFact(fact, part.plan != null); else clearFacts(); })());
+      jobs.push((async () => { await untilAudio(token, lineFile(part, step), step.from + at, line); if (fact) showFact(fact, part.plan != null); else clearFacts(); })());
     });
     if (skipPictures) { /* the visitor turned pictures off in Settings */ }
     else if (step.pics) jobs.push(timedPictures(token, part, step, step.pics, line));
@@ -681,12 +681,18 @@
   const partProgress = () => {
     if (current < 0) return 0;
     const part = PARTS[current];
-    const a = clockOf(part.file);
-    const start = part.steps[0].from;
-    const last = part.steps[part.steps.length - 1];
-    const end = last.to != null ? last.to : (a && Number.isFinite(a.duration) ? a.duration : (a && a.length) || start + 1);
-    const t = a ? a.currentTime : start;
-    return Math.max(0, Math.min(1, (t - start) / Math.max(0.1, end - start)));
+    /* The lines before this one, and how far into this one the voice is. */
+    const spanOf = (step) => {
+      const a = clockOf(lineFile(part, step));
+      const end = step.to != null ? step.to : (a && Number.isFinite(a.duration) ? a.duration : (a && a.length) || step.from + 1);
+      return Math.max(0.1, end - step.from);
+    };
+    const spans = part.steps.map(spanOf);
+    const now = Math.min(stepNow, spans.length - 1);
+    const a = clockOf(lineFile(part, part.steps[now]));
+    const into = a ? Math.max(0, Math.min(spans[now], a.currentTime - part.steps[now].from)) : 0;
+    const sum = (list) => list.reduce((total, v) => total + v, 0);
+    return Math.min(1, (sum(spans.slice(0, now)) + into) / sum(spans));
   };
   window.SiteGuide = {
     PARTS,

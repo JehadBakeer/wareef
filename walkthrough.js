@@ -117,7 +117,13 @@
   /* The room gives a little under the pull to leave it (ui.js paintPull): the lens opens by this factor, the stop's own
      view.fov untouched. */
   let give = 1;
-  const lensFov = () => view.fov * give;
+  /* A stop may ask for a wider lens on an upright phone (tour.json phoneFov; the majlis, 2026-12-23, owner: "without
+     feeling too close"): its 360 picture is taken well inside the seating. Everywhere else the stop's own lens. */
+  const baseFov = () => {
+    const stop = tour && room && tour.rooms[room];
+    return PHONE && stop && stop.phoneFov && stage.clientHeight > stage.clientWidth ? Math.max(view.fov, stop.phoneFov) : view.fov;
+  };
+  const lensFov = () => baseFov() * give;
 
   /* ---------- What may come next, loaded while the visitor looks (owner, 2026-12-05: "make the process of loading
      potential next steps in the meantime"). Files are fetched once and kept in memory (the 360 pictures, about 1 MB each,
@@ -837,8 +843,8 @@
     const box = cover();
     /* 2.5 times as quick as the picture following the finger (2026-12-09, owner: drag sensitivity about 1.5x, then "make the sensitivity even higher"). */
     const DRAG_GAIN = 2.5;
-    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(view.fov)[0]) * 180) / Math.PI / box.width;
-    const perPixelUp = (DRAG_GAIN * view.fov) / box.height;
+    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(baseFov())[0]) * 180) / Math.PI / box.width;
+    const perPixelUp = (DRAG_GAIN * baseFov()) / box.height;
     lookTo(drag.yaw + (event.clientX - drag.x) * perPixel, drag.pitch + (event.clientY - drag.y) * perPixelUp);
   });
   const endDrag = () => {

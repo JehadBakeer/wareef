@@ -500,12 +500,7 @@ html.touch .wx-load-device { display: none; } /* real touch devices, and inside 
 .wx.wx-plan-tour[data-screen="plan"] .wx-progress { display: none; }
 .wx.wx-plan-tour .wx-plan-foot [data-el="footMain"], .wx.wx-plan-tour .wx-plan-foot [data-el="footNote"], .wx.wx-plan-tour .wx-plan-foot [data-el="footAlt"] { visibility: hidden; }
 
-/* Phones: the plan's room buttons are dots, with a small window on tap (owner 12-18). */
-html.small .wx-label.is-go { width: 26px; height: 26px; min-height: 0; padding: 0; justify-content: center; gap: 0; border-radius: 50%; font-size: 0; color: transparent; overflow: visible; }
-html.small .wx-label.is-go::before { width: 10px; height: 10px; }
-html.small .wx-label.is-go::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
-html.small .wx-label.is-go.is-picked { background: #5e8fa6; border-color: #fff; }
-html.small .wx-label.is-go.is-picked::before { background: #24343c; }
+/* The plan's room window on a tap (owner 12-18). */
 .wx-dotpop { position: absolute; left: 0; top: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 120px; max-width: 220px; padding: 10px 16px; border-radius: 16px; background: #fbf4eb; color: #24343c; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); pointer-events: auto; cursor: pointer; text-align: center; animation: wx-pop 0.16s ease-out; }
 .wx-dotpop b { font-size: 15px; font-weight: 800; }
 .wx-dotpop span { font-size: 13px; font-weight: 700; color: #24343c; opacity: 0.75; }
@@ -555,11 +550,6 @@ html.touch:not(.small) .tour-door::before { width: 9px; height: 9px; }
 .wx-intro-skip { position: absolute; bottom: calc(24px + var(--safe-b)); inset-inline-end: 20px; z-index: 6; min-height: 44px; padding: 0 20px; background: #24343c; border: 1px solid rgba(255, 255, 255, 0.35); pointer-events: auto; transition: opacity 0.3s ease, visibility 0s; }
 @media (hover: hover) { .wx-intro-skip:hover { background: #5e8fa6; color: #fff; } }
 .wx:not([data-screen="descent"]):not([data-screen="facade"]) .wx-intro-skip { opacity: 0; visibility: hidden; pointer-events: none; }
-/* Phone plan dots smaller and quieter (owner 12-19: "the dots in the floor plan are too obtrusive"); the tap area stays finger-sized */
-html.small .wx-label.is-go { width: 15px; height: 15px; border-width: 1.5px; background: rgba(36, 52, 60, 0.7); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
-html.small .wx-label.is-go::before { width: 5px; height: 5px; }
-html.small .wx-label.is-go::after { inset: -15px; }
-html.small .wx-label.is-go.is-picked { width: 19px; height: 19px; }
 .wx-dotpop.is-side::after { display: none; }
 /* Outside the house in the plan's empty margin / side column (owner 12-19) */
 .wx.wx-cardpad .wx-housebtn.is-gutter, .wx.wx-cardpad .wx-housebtn.is-col { transform: translateX(-50%); }
@@ -590,8 +580,7 @@ html.small .wx-label.is-go.is-picked { width: 19px; height: 19px; }
 /* Accent is steel blue now (owner 12-19 picked #5E8FA6 over yellow): white words and dots on it */
 .wx-mid.is-call, .wx-mid.is-first, .wx-menu button[aria-current="true"], .wx-second:hover, .wx-label.is-go.is-hot, .wx-label.is-go:hover { color: #fff; }
 .wx-mid.is-call svg, .wx-mid.is-first svg { color: #fff; fill: currentColor; }
-.wx-label.is-go.is-hot::before, .wx-label.is-go:hover::before, .tour-door.is-hot::before, .tour-door:hover::before, html.small .wx-label.is-go.is-picked::before { background: #fff !important; }
-html.small .wx-label.is-go.is-picked { border-color: #fff; }
+.wx-label.is-go.is-hot::before, .wx-label.is-go:hover::before, .tour-door.is-hot::before, .tour-door:hover::before { background: #fff !important; }
 .wx-dotpop .wx-dotpop-go { color: #fff; }
 .wx-dotpop:hover .wx-dotpop-go { background: #fff; color: #24343c; }
 
@@ -635,14 +624,17 @@ html.site-waiting .wx-wait i { animation: wx-wait-turn 0.9s linear infinite; }
 /* ---------- Quiet buttons on the floor plan (2026-12-22, owner: "buttons on the floor plan are too in the face"): the room
    names are small and light, with no border or dot, and only fill when pointed at or pressed; the floors, the way back and
    the zoom are smaller and let the plan show through. What can be pressed stays as large as it was (::after). ---------- */
-html:not(.small) .wx .wx-label.is-go { min-height: 26px; padding: 0 10px; gap: 0; border: 0; border-radius: 9px; font-size: 12.5px; font-weight: 700; color: #24343c; background: rgba(251, 244, 235, 0.74); box-shadow: none; overflow: visible; transition: background 0.2s ease, color 0.2s ease; }
-html:not(.small) .wx .wx-label.is-go::before { display: none; }
-html:not(.small) .wx .wx-label.is-go::after { content: ''; position: absolute; inset: -7px -4px; }
-html:not(.small) .wx .wx-label.is-go.is-hot, html:not(.small) .wx .wx-label.is-go:focus-visible { background: #24343c; color: #fff; }
-@media (hover: hover) { html:not(.small) .wx .wx-label.is-go:hover { background: #24343c; color: #fff; } }
-html.small .wx .wx-label.is-go:not(.is-picked) { width: 13px; height: 13px; border-width: 1px; background: rgba(36, 52, 60, 0.55); box-shadow: none; }
-html.small .wx .wx-label.is-go:not(.is-picked)::before { width: 4px; height: 4px; }
-html.small .wx .wx-label.is-go:not(.is-picked)::after { inset: -16px; }
+.wx .wx-label.is-go { min-height: 26px; padding: 0 10px; gap: 0; border: 0; border-radius: 9px; font-size: 12.5px; font-weight: 700; color: #24343c; background: rgba(251, 244, 235, 0.74); box-shadow: none; overflow: visible; transition: background 0.2s ease, color 0.2s ease; }
+.wx .wx-label.is-go::before { display: none; }
+.wx .wx-label.is-go::after { content: ''; position: absolute; inset: -7px -4px; }
+.wx .wx-label.is-go.is-hot, .wx .wx-label.is-go.is-picked, .wx .wx-label.is-go:focus-visible { background: #24343c; color: #fff; }
+@media (hover: hover) { .wx .wx-label.is-go:hover { background: #24343c; color: #fff; } }
+/* Phones: the same names, smaller (2026-12-23, owner: "look like the desktop while not making them too big"); a room whose
+   name has no free place on the plan keeps a small dot (.is-dot, ui.js paintLabels) until the plan is zoomed in. */
+html.small .wx .wx-label.is-go { min-height: 20px; padding: 0 7px; border-radius: 7px; font-size: 10.5px; }
+html.small .wx .wx-label.is-go::after { inset: -10px -4px; }
+html.small .wx .wx-label.is-go.is-dot { width: 13px; height: 13px; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; box-shadow: inset 0 0 0 4px #fbf4eb; background: #24343c; }
+html.small .wx .wx-label.is-go.is-dot::after { inset: -16px; }
 .wx .wx-plan .wx-tabs { padding: 3px; gap: 2px; background: rgba(36, 52, 60, 0.5); box-shadow: none; }
 .wx .wx-plan .wx-tabs button { min-height: 34px; font-size: 13.5px; }
 .wx .wx-plan:not(.is-side) .wx-tabs { max-width: 300px; margin-inline: auto; }
@@ -659,6 +651,7 @@ html.small .wx .wx-plan .wx-tabs button { min-height: 38px; }
 .wx .wx-marks [data-el="ring"] { r: 10px; stroke-width: 1.5px; fill: rgba(36, 52, 60, 0.1); }
 .wx .wx-marks [data-el="dot"] { r: 5px; stroke-width: 2px; }
 .wx .wx-plan > [data-el="markLabel"] { min-height: 24px !important; padding: 0 10px !important; font-size: 12px !important; font-weight: 700; color: #24343c; background: rgba(251, 244, 235, 0.74) !important; box-shadow: none; border-radius: 9px; }
+html.small .wx .wx-plan > [data-el="markLabel"] { min-height: 20px !important; padding: 0 7px !important; font-size: 10.5px !important; border-radius: 7px; }
 .wx .wx-plan .wx-plan-foot:not(.is-sheet) .wx-main { width: auto; min-width: 200px; min-height: 44px; margin-inline: auto; padding: 0 22px; font-size: 15px; box-shadow: none; }
 .wx .wx-dotpop { border: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
 .wx .wx-dotpop::after { border: 0; bottom: -6px; }
@@ -703,3 +696,36 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
   html.small .wx-bar-room.has-images .wx-step { min-width: 46px; padding: 0; }
   html.small .wx-bar-room.has-images .wx-planbtn { min-width: 46px; padding: 0 2px; }
 }
+
+/* ---------- Book a visit (2026-12-23, owner: "make a contact us or book a visit button clear on the ui"): warm white, the
+   only light pill over the pictures, on every screen: under the start button outside, beside it on the plan, and across
+   from the room's name inside. ---------- */
+.wx-book { pointer-events: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--warm); color: var(--ink-deep) !important; font-size: 15px; font-weight: 800 !important; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); transition: background 0.2s ease, color 0.2s ease; }
+.wx-book svg { width: 18px; height: 18px; }
+.wx-book:active { transform: scale(0.98); }
+@media (hover: hover) { .wx-book:hover { background: var(--yellow); color: #fff !important; } }
+.wx-rest-acts { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.wx-rest-acts .wx-book { width: min(100%, 360px); min-height: 52px; font-size: 17px; }
+.wx-roomline { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wx-roomline .wx-roomname { min-width: 0; }
+.wx-roomline .wx-book { margin-top: 12px; }
+.wx-foot-acts { display: flex; align-items: stretch; justify-content: center; gap: 8px; max-width: 100%; }
+.wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { flex: 0 1 auto; min-width: 0; margin: 0; padding: 0 22px; line-height: 1.25; }
+@media (min-width: 361px) { .wx .wx-plan .wx-plan-foot:not(.is-sheet) .wx-foot-acts .wx-main { min-width: 180px; } }
+.wx .wx-plan .wx-plan-foot.is-sheet .wx-foot-acts .wx-main { flex: 1 1 auto; width: auto; }
+.wx .wx-plan .wx-foot-acts .wx-book { box-shadow: none; padding: 0 16px; }
+.wx .wx-plan .is-sheet .wx-foot-acts .wx-book { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.wx .wx-plan.is-side .wx-foot-acts { flex-direction: column; width: 100%; }
+.wx .wx-plan.is-side .wx-plan-foot .wx-foot-acts .wx-main { width: 100%; }
+.wx.wx-plan-tour .wx-plan-foot .wx-book { visibility: hidden; }
+.wx-numbers { display: flex; flex-direction: column; gap: 12px; }
+/* short screens: the two numbers share a line, so the send button shows without scrolling */
+@media (max-height: 740px) { .wx-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .wx-numbers .wx-field { min-width: 0; } .wx-numbers input { width: 100%; padding: 0 12px; } }
+.wx-field small { font-size: 13px; font-weight: 400; color: var(--slate); }
+@media (min-width: 720px), (max-height: 500px) {
+  .wx-rest-acts { flex-direction: row; justify-content: center; }
+  .wx-rest-acts .wx-rest-go { width: auto; flex: 1 1 auto; max-width: 300px; }
+  .wx-rest-acts .wx-book { width: auto; min-height: 0; align-self: stretch; padding: 0 26px; }
+}
+@media (max-height: 500px) { .wx-roomline .wx-book { margin-top: 8px; min-height: 40px; } }
+@media (max-width: 360px) { .wx-book { padding: 0 13px; font-size: 14px; } .wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { padding: 0 14px; font-size: 14px; } }

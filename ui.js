@@ -121,12 +121,14 @@
     close: ['إغلاق', 'Close'],
     endTitle: ['انتهت جولة وريف', 'That was the Wareef tour'],
     endFacts: ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms · about 364 m² built'],
-    visitBtn: ['طلب زيارة ميدانية', 'Request a site visit'],
+    visitBtn: ['احجز زيارة', 'Book a visit'],
     backToPlan: ['العودة للمخطط', 'Back to the plan'],
-    visitTitle: ['طلب زيارة', 'Request a visit'],
+    visitTitle: ['احجز زيارة', 'Book a visit'],
     visitSub: ['نتواصل معك لتنسيق الموعد', 'We will contact you to arrange a time'],
     name: ['الاسم', 'Name'],
     phone: ['رقم الجوال', 'Mobile number'],
+    whatsappNumber: ['رقم الواتساب', 'WhatsApp number'],
+    optional: ['(اختياري)', '(optional)'],
     visitWhen: ['متى ترغب بالزيارة؟', 'When would you like to visit?'],
     whenDay: ['خلال يوم', 'Within a day'],
     whenWeek: ['خلال أسبوع', 'Within a week'],
@@ -143,6 +145,7 @@
     retry: ['إعادة المحاولة', 'Try again'],
     needName: ['اكتب اسمك', 'Please enter your name'],
     needPhone: ['اكتب رقم جوال صحيح', 'Please enter a valid mobile number'],
+    needWhatsapp: ['اكتب رقم واتساب صحيح أو اتركه فارغا', 'Please enter a valid WhatsApp number, or leave it empty'],
     done: ['تم', 'Done'],
     welcome: ['أهلا بعودتك', 'Welcome back'],
     fromStart: ['شاهد الجولة من البداية', 'Watch the tour from the start'],
@@ -199,6 +202,7 @@
     minus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10h12"/></svg>',
     soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.5 7.5 0 0 1 0 10.4"/></svg>',
     soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="m15.5 9.5 5 5m0-5-5 5"/></svg>',
+    visit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4m-7 8 2.2 2.2L15.2 13"/></svg>',
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   };
 
@@ -237,7 +241,10 @@
           <button class="wx-iconbtn wx-gear" type="button" data-el="setBtn2" aria-haspopup="true" aria-expanded="false"></button>
         </div>
       </div>
-      <h1 class="wx-roomname" data-el="roomName" aria-live="polite"></h1>
+      <div class="wx-roomline">
+        <h1 class="wx-roomname" data-el="roomName" aria-live="polite"></h1>
+        <button class="wx-book" type="button" data-el="bookRoom">${ICON.visit}<span data-t="visitBtn"></span></button>
+      </div>
       <button class="wx-sizechip" type="button" data-el="sizeChip" hidden></button>
       <div class="wx-pausedpill" data-el="pausedPill" hidden></div>
       <div class="wx-menu" data-el="menu" role="menu" hidden></div>
@@ -269,7 +276,10 @@
         <p class="wx-rest-hint" data-el="restHint"></p>
         <div class="wx-house-load" data-el="houseLoad" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span data-el="houseText"></span><span class="wx-load-track"><i class="wx-load-fill" data-el="houseFill"></i></span><button class="wx-house-again" type="button" data-el="houseAgain"></button></div>
         <div class="wx-rest-floors" data-el="restFloors"></div>
-        <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
+        <div class="wx-rest-acts">
+          <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
+          <button class="wx-book" type="button" data-el="bookRest">${ICON.visit}<span data-t="visitBtn"></span></button>
+        </div>
       </div>
     </div>
     <div class="wx-hintline" data-el="hintLine"></div>
@@ -294,7 +304,10 @@
       <div class="wx-plan-foot" data-el="foot">
         <h2 class="wx-sheet-title" data-el="footTitle"></h2>
         <p class="wx-plan-note" data-el="footNote" role="status" aria-live="polite"></p>
-        <button class="wx-main" type="button" data-el="footMain"></button>
+        <div class="wx-foot-acts">
+          <button class="wx-main" type="button" data-el="footMain"></button>
+          <button class="wx-book" type="button" data-el="bookPlan">${ICON.visit}<span data-t="visitBtn"></span></button>
+        </div>
         <button class="wx-text" type="button" data-el="footAlt" hidden></button>
       </div>
     </section>
@@ -835,7 +848,7 @@
     await tweenView({ mix: 1 }, reduce ? 0 : 950, easeInOut);
     rising = false;
     if (line) await Promise.race([line, wait(3500)]);
-    if (screen === 'plan' && planCtx.reason === 'guide' && !planCtx.touched && g && !g.running) g.start(level ? Math.max(0, g.firstOfFloor(level)) : 0);
+    if (screen === 'plan' && planCtx.reason === 'guide' && !planCtx.touched && g && !g.running && !sheet) g.start(level ? Math.max(0, g.firstOfFloor(level)) : 0);
   };
 
   /* ---------- The plan card (boards 4, 7, 8) ---------- */
@@ -1209,7 +1222,7 @@
       if (go) {
         el.type = 'button';
         el.setAttribute('aria-label', t('goRoom', roomName(room.stop)));
-        /* phones: a dot; the first tap opens its little window, the second (or the window) goes in */
+        /* the first tap opens its little window, the second (or the window) goes in */
         el.addEventListener('click', () => { if (popItem !== item) { openPop(item); litRoom(item.name); } else goToRoom(room.stop); });
       } else el.setAttribute('aria-hidden', 'true');
       $.labels.append(el);
@@ -1217,8 +1230,8 @@
     });
     closePop();
   };
-  /* Phones (owner 12-18: "too cramped, make them dots with the pop up windows like before"): the plan's room buttons are
-     dots; a tapped dot opens a small window with the room's name and "Go in" over it. */
+  /* Phones (owner 12-23: "look like the desktop while not making them too big"): the plan's room buttons are the computer's
+     names, smaller; a name with no free place is a dot. A tap opens a small window with "Go in" over it. */
   const dotLabels = () => document.documentElement.classList.contains('small');
   let popItem = null;
   const pop = document.createElement('div');
@@ -1343,11 +1356,16 @@
       let on = inside && !focusStop && dot !== item.stop;
       if (on && moving && item.off != null) { py += item.off; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       else if (on) {
-        if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
         const gap = 4;
-        const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
-        const tries = [0, item.h * 0.6, -item.h * 0.6, item.h * 1.1, -item.h * 1.1].map((d) => py + d);
-        const free = tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        const findFree = (asDot) => {
+          if (asDot !== !!item.dot) { item.dot = asDot; item.w = 0; item.el.classList.toggle('is-dot', asDot); }
+          if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
+          const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
+          const tries = [0, 0.6, -0.6, 1.1, -1.1, ...(asDot ? [1.7, -1.7, 2.3, -2.3] : dotLabels() ? [1.35, -1.35] : [])].map((k) => k * item.h).map((d) => py + d);
+          return tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        };
+        let free = findFree(false);
+        if (free === undefined && item.go && dotLabels()) free = findFree(true);
         if (free === undefined) on = false;
         else { item.off = free - py; py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       }
@@ -2182,7 +2200,7 @@
       el.innerHTML = `<h2 id="wx-end-title">${t('endTitle')}</h2><p>${t('endFacts')}</p>
         <button class="wx-main" type="button" data-x="visit">${t('visitBtn')}</button>
         <button class="wx-text" type="button" data-x="plan">${t('backToPlan')}</button>`;
-      el.querySelector('[data-x="visit"]').addEventListener('click', () => showVisit());
+      el.querySelector('[data-x="visit"]').addEventListener('click', () => showVisit({ fromEnd: true }));
       el.querySelector('[data-x="plan"]').addEventListener('click', () => { closeSheet(); openPlanFromRoom(); });
     });
   };
@@ -2203,7 +2221,7 @@
       method: 'POST',
       signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ access_key: VISIT_KEY, subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, from_name: 'Wareef website', Name: state.name, Phone: state.phone, 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
+      body: JSON.stringify({ access_key: VISIT_KEY, subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, from_name: 'Wareef website', Name: state.name, Phone: state.phone, WhatsApp: state.whatsapp || 'Not given', 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
     });
     const answer = await response.json().catch(() => null);
     return response.ok && !!answer && String(answer.success) === 'true';
@@ -2214,21 +2232,36 @@
     const text = encodeURIComponent(`${t('visitTitle')} – ${t('brand')} A28${state && state.name ? ` – ${state.name} ${state.phone}` : ''}`);
     return `<div style="display:flex;gap:10px">${CONTACT.whatsapp ? `<a class="wx-main" style="flex:1;text-decoration:none" href="https://wa.me/${CONTACT.whatsapp}?text=${text}" target="_blank" rel="noopener">${t('whatsapp')}</a>` : ''}${CONTACT.phone ? `<a class="wx-main" style="flex:1;text-decoration:none;background:#dce6e9;color:#1c2a31" href="tel:${CONTACT.phone}">${t('call')}</a>` : ''}</div>`;
   };
-  const showVisit = () => {
-    const state = { name: '', phone: '', when: '', honey: '', status: '', error: '' };
+  /* Opened from any screen (owner 12-23: "make a contact us or book a visit button clear on the ui and add a whatsapp
+     field"): the guide waits, and closing the form goes back to where the visitor was, the guide going on if it was. */
+  const showVisit = ({ fromEnd = false } = {}) => {
+    const g = G();
+    const goOn = !fromEnd && !!(g && g.running && (!g.paused || g.resuming));
+    if (goOn) g.pause();
+    const leave = () => {
+      closeSheet();
+      if (fromEnd) { showEnd(); return; }
+      if (goOn && g.running && g.paused) g.resume();
+      paintMid();
+      paintPlanBar();
+    };
+    const state = { name: '', phone: '', whatsapp: '', when: '', honey: '', status: '', error: '' };
     let mine = null;
     mine = openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-visit-title');
       if (state.status === 'sent') {
         el.innerHTML = `<h2 id="wx-visit-title">${t('visitTitle')}</h2><p class="wx-msg is-good" role="status">${t('sent')}</p>
           <button class="wx-main" type="button" data-x="done">${t('done')}</button>`;
-        el.querySelector('[data-x="done"]').addEventListener('click', () => { closeSheet(); showEnd(); });
+        el.querySelector('[data-x="done"]').addEventListener('click', leave);
         return;
       }
       el.innerHTML = `<h2 id="wx-visit-title">${t('visitTitle')}</h2><p>${t('visitSub')}</p>
         <form data-x="form" novalidate style="display:flex;flex-direction:column;gap:12px">
           <label class="wx-field">${t('name')}<input name="name" autocomplete="name" required maxlength="80" value=""></label>
+          <div class="wx-numbers">
           <label class="wx-field">${t('phone')}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" dir="ltr" value=""></label>
+          <label class="wx-field"><span>${t('whatsappNumber')} <small>${t('optional')}</small></span><input name="whatsapp" type="tel" inputmode="tel" autocomplete="off" maxlength="20" dir="ltr" value=""></label>
+          </div>
           <fieldset class="wx-field wx-when" aria-describedby="wx-visit-msg"><legend>${t('visitWhen')}</legend>
             <div class="wx-when-row">${VISIT_WHEN.map(([key, label]) => `<label><input type="radio" name="when" value="${key}" required><span>${t(label)}</span></label>`).join('')}</div>
           </fieldset>
@@ -2241,6 +2274,7 @@
       const form = el.querySelector('[data-x="form"]');
       form.elements.name.value = state.name;
       form.elements.phone.value = state.phone;
+      form.elements.whatsapp.value = state.whatsapp;
       form.elements.when.value = state.when;
       const sendBtn = el.querySelector('[data-x="send"]');
       const sendText = sendBtn.textContent;
@@ -2255,23 +2289,27 @@
       countDown();
       form.addEventListener('change', () => { form.querySelector('.wx-when').removeAttribute('data-bad'); });
       if (state.status === 'failed') setTimeout(() => { const m = el.querySelector('[data-x="msg"]'); if (m) m.focus({ preventScroll: true }); }, 80);
-      el.querySelector('[data-x="cancel"]').addEventListener('click', () => { closeSheet(); showEnd(); });
+      el.querySelector('[data-x="cancel"]').addEventListener('click', leave);
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (sending || visitWait() > 0) return;
         state.name = form.elements.name.value.trim();
         state.phone = plainDigits(form.elements.phone.value.trim());
+        state.whatsapp = plainDigits(form.elements.whatsapp.value.trim());
         state.when = form.elements.when.value;
         state.honey = form.elements.website.value;
-        const digits = state.phone.replace(/\D/g, '');
-        const phoneOk = digits.length >= 8 && digits.length <= 15 && /^[+\d\s().-]+$/.test(state.phone);
+        const isNumber = (text) => { const digits = text.replace(/\D/g, ''); return digits.length >= 8 && digits.length <= 15 && /^[+\d\s().-]+$/.test(text); };
+        const phoneOk = isNumber(state.phone);
+        const whatsappOk = !state.whatsapp || isNumber(state.whatsapp);
         form.elements.name.setAttribute('aria-invalid', String(!state.name));
         form.elements.phone.setAttribute('aria-invalid', String(!phoneOk));
+        form.elements.whatsapp.setAttribute('aria-invalid', String(!whatsappOk));
         form.querySelector('.wx-when').toggleAttribute('data-bad', !state.when);
         const msg = el.querySelector('[data-x="msg"]');
         const wrong = (text, field) => { msg.textContent = text; msg.className = 'wx-msg is-bad'; field.focus(); };
         if (!state.name) { wrong(t('needName'), form.elements.name); return; }
         if (!phoneOk) { wrong(t('needPhone'), form.elements.phone); return; }
+        if (!whatsappOk) { wrong(t('needWhatsapp'), form.elements.whatsapp); return; }
         if (!state.when) { wrong(t('needWhen'), form.elements.when[0]); return; }
         sending = true;
         visitAt = Date.now();
@@ -2285,7 +2323,9 @@
         if (sheet === mine) sheet.paint();
       });
     });
+    mine.leave = leave;
   };
+  [$.bookRest, $.bookPlan, $.bookRoom].forEach((b) => b.addEventListener('click', () => { closeMenu(); closeDetails(false); showVisit(); }));
   const welcomeBack = (last) => {
     openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-welcome-title');
@@ -2415,7 +2455,7 @@
     if (menuOpen) { closeMenu(true); return true; }
     if (detailsOpen) { closeDetails(true); return true; }
     if (imagesOpen) { closeImages(); return true; }
-    if (sheet) { closeSheet(); return true; }
+    if (sheet) { (sheet.leave || closeSheet)(); return true; }
     if (screen === 'plan' && planCtx.back) { returnBack(); return true; }
     /* Out of a floor's plan to the house at the rest view. */
     if (screen === 'plan' && !rising) { const h = H(); if (h && !h.busy && h.mode === 'floor') { const g = G(); if (g && g.running) g.stop(); h.exitFloor(); return true; } }

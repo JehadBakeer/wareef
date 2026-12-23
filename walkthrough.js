@@ -117,7 +117,12 @@
   /* The room gives a little under the pull to leave it (ui.js paintPull): the lens opens by this factor, the stop's own
      view.fov untouched. */
   let give = 1;
-  const lensFov = () => view.fov * give;
+  /* The visitor's zoom into the picture (2026-12-23, owner: "restore the zoom on all platforms in the panoramas"):
+     1 = the stop's own view, up to ZOOM_MAX times larger. */
+  const ZOOM_MAX = 2.5;
+  let zoom = 1;
+  let zoomRun = 0;
+  const lensFov = () => (2 * Math.atan(Math.tan(rad(view.fov * give) / 2) / zoom) * 180) / Math.PI;
 
   /* ---------- What may come next, loaded while the visitor looks (owner, 2026-12-05: "make the process of loading
      potential next steps in the meantime"). Files are fetched once and kept in memory (the 360 pictures, about 1 MB each,
@@ -798,6 +803,33 @@
     view.pitch = reach(view.pitch, clampPitch(pitch), (p) => overflow(view.yaw, p));
     redraw();
   };
+  /* The direction under a point of the page, for the view and zoom of the moment. */
+  const directionAt = (clientX, clientY) => {
+    const rect = stage.getBoundingClientRect();
+    const box = cover();
+    const x = (2 * (clientX - rect.left - box.left)) / box.width - 1;
+    const y = 1 - (2 * (clientY - rect.top - box.top)) / box.height;
+    const { f, r, up } = axes(view);
+    const [lx, ly] = lensOf(lensFov());
+    const d = [0, 1, 2].map((i) => f[i] + x * lx * r[i] + y * ly * up[i]);
+    return { yaw: (Math.atan2(d[0], d[2]) * 180) / Math.PI, pitch: (Math.atan2(d[1], Math.hypot(d[0], d[2])) * 180) / Math.PI };
+  };
+  /* Zooms to `value` with the direction `hold` kept under a point of the page. Zooming out brings a view that looked far up
+     or down back until its edges are on the picture again. */
+  const zoomTo = (value, clientX, clientY, hold) => {
+    zoom = Math.max(1, Math.min(ZOOM_MAX, value));
+    if (!limits().fixed) {
+      for (let i = 0; i < 3; i += 1) {
+        const at = directionAt(clientX, clientY);
+        view.yaw = wrap(view.yaw + wrap(hold.yaw - at.yaw));
+        view.pitch = clampPitch(view.pitch + hold.pitch - at.pitch);
+      }
+      view.yaw = clampYaw(view.yaw);
+      view.pitch = reach(restPitch, view.pitch, (p) => overflow(view.yaw, p));
+    }
+    redraw();
+  };
+  const canZoom = () => !busy && !!room && !!shown;
 
   let drag = null;
   /* The new interface (2026-12-17, owner's UI boards PDF): moving between rooms is the player's next / previous, so the
@@ -811,6 +843,7 @@
   const CLICK_SLOP = 6;
   stage.addEventListener('pointerdown', (event) => {
     if (busy) return;
+    zoomRun += 1;
     const box = stage.getBoundingClientRect();
     const way = waysOff ? null : wayAt(event.clientX - box.left, event.clientY - box.top);
     const fixed = limits().fixed;
@@ -837,8 +870,8 @@
     const box = cover();
     /* 2.5 times as quick as the picture following the finger (2026-12-09, owner: drag sensitivity about 1.5x, then "make the sensitivity even higher"). */
     const DRAG_GAIN = 2.5;
-    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(view.fov)[0]) * 180) / Math.PI / box.width;
-    const perPixelUp = (DRAG_GAIN * view.fov) / box.height;
+    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(lensFov())[0]) * 180) / Math.PI / box.width;
+    const perPixelUp = (DRAG_GAIN * lensFov()) / box.height;
     lookTo(drag.yaw + (event.clientX - drag.x) * perPixel, drag.pitch + (event.clientY - drag.y) * perPixelUp);
   });
   const endDrag = () => {
@@ -914,11 +947,14 @@
     const from = view.yaw;
     const delta = wrap(yaw - from);
     const fromPitch = view.pitch;
+    const fromZoom = zoom;
+    zoomRun += 1;
     const tilt = restPitch - fromPitch;
     /* The quick first turn (2026-12-05, owner: the turn before a move "is still too slow"): the same as the turn before a floor's
        flight (app.js glideMs): 0.45 s for a few degrees up to 0.7 s for a half turn, smootherstep eased, then straight into the video.
        It used to be held under PEAK, which made a half turn about 4.9 s. */
-    const turn = Math.max(Math.abs(delta), Math.abs(tilt));
+    /* zoomed in, the turn also draws back to the stop's own view, where the film starts */
+    const turn = Math.max(Math.abs(delta), Math.abs(tilt), (fromZoom - 1) * 20);
     if (turn < 0.05 && seconds == null) { view.yaw = wrap(yaw); view.pitch = restPitch; redraw(); return; }
     /* Under 15° it is shorter still, so a nudge of a few degrees is not a pause (no less than 0.15 s). */
     const time = seconds ?? Math.max(0.15, (0.45 + 0.25 * Math.min(1, turn / 180)) * Math.sqrt(Math.min(1, turn / 15)));
@@ -929,6 +965,7 @@
       const t = Math.min((performance.now() - start) / (time * 1000), 1);
       view.yaw = wrap(from + delta * smoother(t));
       view.pitch = t >= 1 ? restPitch : fromPitch + tilt * smoother(t);
+      zoom = t >= 1 ? 1 : fromZoom + (1 - fromZoom) * smoother(t);
       draw();
       if (t >= 1) break;
       await frame();
@@ -939,8 +976,10 @@
   const arrive = async (key, end) => {
     room = key;
     give = 1;
+    zoomRun += 1;
     const stop = tour.rooms[key];
     shown = await SiteWait.on(loadPicture(key));
+    zoom = 1;
     view.yaw = end ? end.yaw : stop.yaw;
     view.pitch = end ? end.pitch : stop.pitch;
     view.fov = end ? end.fov : stop.fov;
@@ -1250,6 +1289,8 @@
       const mine = (looks += 1);
       let fy = view.yaw;
       let fp = view.pitch;
+      let fz = zoom;
+      zoomRun += 1;
       let dy = wrap(yaw - fy);
       let dp = pitch - fp;
       const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -1261,7 +1302,7 @@
         if (paused) {
           const done = Math.min((performance.now() - t0) / ms, 1);
           while (paused && mine === looks) await frame();
-          fy = view.yaw; fp = view.pitch; dy = wrap(yaw - fy); dp = pitch - fp;
+          fy = view.yaw; fp = view.pitch; fz = zoom; zoomRun += 1; dy = wrap(yaw - fy); dp = pitch - fp;
           ms = Math.max(800, ms * (1 - done));
           t0 = performance.now();
         }
@@ -1270,6 +1311,7 @@
         const t = Math.min((performance.now() - t0) / ms, 1);
         view.yaw = wrap(fy + dy * smoother(t));
         view.pitch = fp + dp * smoother(t);
+        zoom = fz + (1 - fz) * smoother(t);
         draw();
         if (t >= 1) break;
         await frame();
@@ -1297,6 +1339,44 @@
       }
       if (give !== was) redraw();
     },
+    /* The visitor's zoom (ui.js: wheel, trackpad, two fingers). zoomBy eases in by a factor about a point of the page;
+       zoomStart / zoomMove follow two fingers, the spot first between them staying between them. */
+    get zoom() { return zoom; },
+    zoomBy(factor, clientX, clientY) {
+      if (!canZoom()) return;
+      const goal = Math.max(1, Math.min(ZOOM_MAX, (zoomRun === Walkthrough.zoomRun ? Walkthrough.zoomGoal : zoom) * factor));
+      if (Math.abs(goal - zoom) < 0.001) return;
+      if (drag) endDrag();
+      window.dispatchEvent(new CustomEvent('walk-drag'));
+      zoomRun += 1;
+      const mine = zoomRun;
+      Walkthrough.zoomRun = mine;
+      Walkthrough.zoomGoal = goal;
+      let last = performance.now();
+      const step = async () => {
+        await frame();
+        if (mine !== zoomRun || !canZoom()) return;
+        const now = performance.now();
+        const left = Math.log(goal / zoom) * Math.exp(-(now - last) / 70);
+        last = now;
+        zoomTo(Math.abs(left) < 0.002 ? goal : goal / Math.exp(left), clientX, clientY, directionAt(clientX, clientY));
+        if (zoom !== goal) step(); else Walkthrough.zoomRun = -1;
+      };
+      step();
+    },
+    zoomStart(clientX, clientY) {
+      if (!canZoom()) return null;
+      if (drag) endDrag();
+      zoomRun += 1;
+      return { zoom, hold: directionAt(clientX, clientY) };
+    },
+    zoomMove(start, scale, clientX, clientY) {
+      if (!canZoom()) return;
+      window.dispatchEvent(new CustomEvent('walk-drag'));
+      zoomTo(start.zoom * scale, clientX, clientY, start.hold);
+    },
+    zoomRun: -1,
+    zoomGoal: 1,
     /* The doorway pointed at, taken (the wheel up in a room, ui.js); false if none is lit. */
     takeHot() { if (waysOff || busy || !hotWay || hotWay.element.hidden) return false; window.dispatchEvent(new CustomEvent('walk-door')); hotWay.act(); return true; },
     get waysOff() { return waysOff; },
@@ -1305,6 +1385,8 @@
       view.yaw = wrap(yaw);
       view.pitch = pitch;
       restPitch = pitch;
+      zoomRun += 1;
+      zoom = 1;
       draw();
     },
     async travel(keys) {

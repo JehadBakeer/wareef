@@ -696,3 +696,36 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
   html.small .wx-bar-room.has-images .wx-step { min-width: 46px; padding: 0; }
   html.small .wx-bar-room.has-images .wx-planbtn { min-width: 46px; padding: 0 2px; }
 }
+
+/* ---------- Book a visit (2026-12-23, owner: "make a contact us or book a visit button clear on the ui"): warm white, the
+   only light pill over the pictures, on every screen: under the start button outside, beside it on the plan, and across
+   from the room's name inside. ---------- */
+.wx-book { pointer-events: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--warm); color: var(--ink-deep) !important; font-size: 15px; font-weight: 800 !important; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); transition: background 0.2s ease, color 0.2s ease; }
+.wx-book svg { width: 18px; height: 18px; }
+.wx-book:active { transform: scale(0.98); }
+@media (hover: hover) { .wx-book:hover { background: var(--yellow); color: #fff !important; } }
+.wx-rest-acts { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.wx-rest-acts .wx-book { width: min(100%, 360px); min-height: 52px; font-size: 17px; }
+.wx-roomline { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wx-roomline .wx-roomname { min-width: 0; }
+.wx-roomline .wx-book { margin-top: 12px; }
+.wx-foot-acts { display: flex; align-items: stretch; justify-content: center; gap: 8px; max-width: 100%; }
+.wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { flex: 0 1 auto; min-width: 0; margin: 0; padding: 0 22px; line-height: 1.25; }
+@media (min-width: 361px) { .wx .wx-plan .wx-plan-foot:not(.is-sheet) .wx-foot-acts .wx-main { min-width: 180px; } }
+.wx .wx-plan .wx-plan-foot.is-sheet .wx-foot-acts .wx-main { flex: 1 1 auto; width: auto; }
+.wx .wx-plan .wx-foot-acts .wx-book { box-shadow: none; padding: 0 16px; }
+.wx .wx-plan .is-sheet .wx-foot-acts .wx-book { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.wx .wx-plan.is-side .wx-foot-acts { flex-direction: column; width: 100%; }
+.wx .wx-plan.is-side .wx-plan-foot .wx-foot-acts .wx-main { width: 100%; }
+.wx.wx-plan-tour .wx-plan-foot .wx-book { visibility: hidden; }
+.wx-numbers { display: flex; flex-direction: column; gap: 12px; }
+/* short screens: the two numbers share a line, so the send button shows without scrolling */
+@media (max-height: 740px) { .wx-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .wx-numbers .wx-field { min-width: 0; } .wx-numbers input { width: 100%; padding: 0 12px; } }
+.wx-field small { font-size: 13px; font-weight: 400; color: var(--slate); }
+@media (min-width: 720px), (max-height: 500px) {
+  .wx-rest-acts { flex-direction: row; justify-content: center; }
+  .wx-rest-acts .wx-rest-go { width: auto; flex: 1 1 auto; max-width: 300px; }
+  .wx-rest-acts .wx-book { width: auto; min-height: 0; align-self: stretch; padding: 0 26px; }
+}
+@media (max-height: 500px) { .wx-roomline .wx-book { margin-top: 8px; min-height: 40px; } }
+@media (max-width: 360px) { .wx-book { padding: 0 13px; font-size: 14px; } .wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { padding: 0 14px; font-size: 14px; } }

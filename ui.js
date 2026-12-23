@@ -1222,7 +1222,7 @@
       if (go) {
         el.type = 'button';
         el.setAttribute('aria-label', t('goRoom', roomName(room.stop)));
-        /* phones: a dot; the first tap opens its little window, the second (or the window) goes in */
+        /* the first tap opens its little window, the second (or the window) goes in */
         el.addEventListener('click', () => { if (popItem !== item) { openPop(item); litRoom(item.name); } else goToRoom(room.stop); });
       } else el.setAttribute('aria-hidden', 'true');
       $.labels.append(el);
@@ -1230,8 +1230,8 @@
     });
     closePop();
   };
-  /* Phones (owner 12-18: "too cramped, make them dots with the pop up windows like before"): the plan's room buttons are
-     dots; a tapped dot opens a small window with the room's name and "Go in" over it. */
+  /* Phones (owner 12-23: "look like the desktop while not making them too big"): the plan's room buttons are the computer's
+     names, smaller; a name with no free place is a dot. A tap opens a small window with "Go in" over it. */
   const dotLabels = () => document.documentElement.classList.contains('small');
   let popItem = null;
   const pop = document.createElement('div');
@@ -1356,11 +1356,16 @@
       let on = inside && !focusStop && dot !== item.stop;
       if (on && moving && item.off != null) { py += item.off; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       else if (on) {
-        if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
         const gap = 4;
-        const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
-        const tries = [0, item.h * 0.6, -item.h * 0.6, item.h * 1.1, -item.h * 1.1].map((d) => py + d);
-        const free = tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        const findFree = (asDot) => {
+          if (asDot !== !!item.dot) { item.dot = asDot; item.w = 0; item.el.classList.toggle('is-dot', asDot); }
+          if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
+          const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
+          const tries = [0, 0.6, -0.6, 1.1, -1.1, ...(asDot ? [1.7, -1.7, 2.3, -2.3] : dotLabels() ? [1.35, -1.35] : [])].map((k) => k * item.h).map((d) => py + d);
+          return tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        };
+        let free = findFree(false);
+        if (free === undefined && item.go && dotLabels()) free = findFree(true);
         if (free === undefined) on = false;
         else { item.off = free - py; py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       }
@@ -2647,6 +2652,18 @@
      doesn't work"). A trackpad pinch comes as ctrl + wheel: pinch open = in, pinch closed = out, everywhere (the plan's own zoom is its + and - buttons). Was: on the plan it zoomed until the plan was at its
      smallest, then a further pinch closed steps out; anywhere else, pinch open = in, pinch closed = out. The browser's own
      page zoom is kept off. */
+  /* In a room: up (or pinched open) zooms into the picture at the pointer, down zooms back out; once it is at its own size, a
+     new scroll down pulls the way out to the plan (2026-12-23). A scroll that began zoomed in never pulls. */
+  const roomWheel = (event, dy, rate, pullDy) => {
+    if (pull > 0) { pullBy(pullDy); return; }
+    if (!W() || !canPull()) return;
+    if (dy < 0 || gestureZoom > 1.01 || W().zoom > 1.01) {
+      if (dy < 0) gestureZoom = 2;
+      W().zoomBy(Math.exp(-dy * rate), event.clientX, event.clientY);
+      return;
+    }
+    if (dy > 0) pullBy(pullDy);
+  };
   let lastWheel = 0;
   window.addEventListener('wheel', (event) => {
     if (event.ctrlKey) event.preventDefault();
@@ -2656,7 +2673,7 @@
     const gap = now - lastWheel;
     lastWheel = now;
     const dy = event.deltaY * (event.deltaMode === 1 ? 33 : 1);
-    if (gap > 250) gestureZoom = pv && screen === 'plan' ? pv.zoom : 1;
+    if (gap > 250) gestureZoom = pv && screen === 'plan' ? pv.zoom : (screen === 'room' && W() && W().zoom) || 1;
     if (acting || now < wheelUntil) { if (gap > 250) wheelUntil = 0; else { wheelSum = 0; pinchSum = 0; return; } }
     if (event.ctrlKey) {
       /* a trackpad pinch is small in wheel terms (a gentle pinch is under 10), so a little is enough (owner 12-17: "pinch
@@ -2667,8 +2684,8 @@
         pullBy(dy);
         return;
       }
-      /* in a room, pinched closed pulls the way out to the plan */
-      if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy); return; }
+      /* in a room the pinch zooms the picture; pinched closed at its own size, it pulls the way out to the plan */
+      if (screen === 'room') { roomWheel(event, clamp(dy, -40, 40), 0.015, dy); return; }
       pinchSum += dy;
       if (Math.abs(pinchSum) < 4) return;
       const into = pinchSum < 0;
@@ -2683,7 +2700,7 @@
       pullBy(dy * 0.8);
       return;
     }
-    if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy * 0.8); return; }
+    if (screen === 'room') { roomWheel(event, clamp(dy, -120, 120), 0.0022, dy * 0.8); return; }
     wheelSum += dy;
     if (Math.abs(wheelSum) < 36) return;
     const into = wheelSum < 0;
@@ -2691,29 +2708,59 @@
     wheelUntil = now + 100000;
     wheelStep(into);
   }, { passive: false });
-  /* Two fingers drawn together in a room pull the way out to the floor's plan, as on the plan itself: let go once the ring
-     is full to leave, before that it springs back. Fingers that began close together need less travel. */
-  let pinchFrom = null;
-  const fingerGap = (list) => Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY);
+  /* Two fingers in a room: spread, they zoom into the picture, and together they zoom back out (2026-12-23, owner: "restore the
+     zoom on all platforms in the panoramas"). With the picture at its own size, fingers drawn together pull the way out to
+     the floor's plan, as on the plan itself: let go once the ring is full to leave, before that it springs back; a pinch
+     that has zoomed never pulls. Fingers that began close together need less travel. */
+  let pinch = null;
+  const pinchBegin = (gap, x, y) => {
+    pinch = null;
+    if (screen !== 'room' || !canPull() || !W()) return;
+    const start = W().zoomStart(x, y);
+    if (!start) return;
+    pinch = { gap: Math.max(10, gap), start, zoomed: start.zoom > 1.01 };
+    W().pullBack(0);
+  };
+  const pinchMove = (gap, x, y) => {
+    if (!pinch || screen !== 'room' || !canPull()) return;
+    const scale = gap / pinch.gap;
+    if (pinch.zoomed || scale >= 1) {
+      if (pull > 0) pullSet(0);
+      if (pinch.start.zoom * scale > 1.08) pinch.zoomed = true;
+      W().zoomMove(pinch.start, scale, x, y);
+      return;
+    }
+    if (W().zoom > 1) W().zoomMove(pinch.start, 1, x, y);
+    pullSet((pinch.gap - gap) * Math.max(0.9, PULL / (0.6 * pinch.gap)));
+  };
+  const pinchDone = (leave) => {
+    if (!pinch) return;
+    pinch = null;
+    if (pull > 0) pullRelease(leave);
+  };
+  const fingers = (list) => [
+    Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY),
+    (list[0].clientX + list[1].clientX) / 2,
+    (list[0].clientY + list[1].clientY) / 2,
+  ];
   document.addEventListener('touchstart', (event) => {
-    if (pinchFrom !== null) { pinchFrom = null; pullRelease(false); }
-    if (event.touches.length !== 2 || screen !== 'room' || !canPull()) return;
-    pinchFrom = fingerGap(event.touches);
-    if (W()) W().pullBack(0);
+    pinchDone(false);
+    if (event.touches.length === 2) pinchBegin(...fingers(event.touches));
   }, { capture: true, passive: true });
   document.addEventListener('touchmove', (event) => {
-    if (pinchFrom === null || event.touches.length !== 2 || screen !== 'room') return;
-    const gap = fingerGap(event.touches);
-    if (gap > pinchFrom) pinchFrom = gap;
-    pullSet((pinchFrom - gap) * Math.max(0.9, PULL / (0.6 * pinchFrom)));
+    if (event.touches.length === 2) pinchMove(...fingers(event.touches));
   }, { capture: true, passive: true });
-  const pinchEnd = (event) => {
-    if (pinchFrom === null || event.touches.length >= 2) return;
-    pinchFrom = null;
-    pullRelease(event.type === 'touchend');
-  };
+  const pinchEnd = (event) => { if (event.touches.length < 2) pinchDone(event.type === 'touchend'); };
   document.addEventListener('touchend', pinchEnd, { capture: true, passive: true });
   document.addEventListener('touchcancel', pinchEnd, { capture: true, passive: true });
+  /* Safari on a Mac sends a trackpad pinch as gesture events, not as ctrl + wheel (an iPhone sends them beside its touches,
+     where they are not needed). */
+  if (!(window.SiteTouch && SiteTouch.touch)) {
+    const GAP = 300;
+    document.addEventListener('gesturestart', (event) => { if (screen !== 'room') return; event.preventDefault(); pinchDone(false); pinchBegin(GAP, event.clientX, event.clientY); }, { passive: false });
+    document.addEventListener('gesturechange', (event) => { if (!pinch) return; event.preventDefault(); pinchMove(GAP * event.scale, event.clientX, event.clientY); }, { passive: false });
+    document.addEventListener('gestureend', (event) => { if (!pinch) return; event.preventDefault(); pinchDone(true); }, { passive: false });
+  }
 
   /* The doorways between stops are back (2026-12-17, owner: "keep the way i could move in the site"): in a room the
      visitor can go through any doorway; doing so ends the guide's run, and Next picks it up from the room reached. */

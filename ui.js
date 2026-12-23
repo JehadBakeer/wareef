@@ -1209,7 +1209,7 @@
       if (go) {
         el.type = 'button';
         el.setAttribute('aria-label', t('goRoom', roomName(room.stop)));
-        /* phones: a dot; the first tap opens its little window, the second (or the window) goes in */
+        /* the first tap opens its little window, the second (or the window) goes in */
         el.addEventListener('click', () => { if (popItem !== item) { openPop(item); litRoom(item.name); } else goToRoom(room.stop); });
       } else el.setAttribute('aria-hidden', 'true');
       $.labels.append(el);
@@ -1217,8 +1217,8 @@
     });
     closePop();
   };
-  /* Phones (owner 12-18: "too cramped, make them dots with the pop up windows like before"): the plan's room buttons are
-     dots; a tapped dot opens a small window with the room's name and "Go in" over it. */
+  /* Phones (owner 12-23: "look like the desktop while not making them too big"): the plan's room buttons are the computer's
+     names, smaller; a name with no free place is a dot. A tap opens a small window with "Go in" over it. */
   const dotLabels = () => document.documentElement.classList.contains('small');
   let popItem = null;
   const pop = document.createElement('div');
@@ -1343,11 +1343,16 @@
       let on = inside && !focusStop && dot !== item.stop;
       if (on && moving && item.off != null) { py += item.off; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       else if (on) {
-        if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
         const gap = 4;
-        const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
-        const tries = [0, item.h * 0.6, -item.h * 0.6, item.h * 1.1, -item.h * 1.1].map((d) => py + d);
-        const free = tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        const findFree = (asDot) => {
+          if (asDot !== !!item.dot) { item.dot = asDot; item.w = 0; item.el.classList.toggle('is-dot', asDot); }
+          if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
+          const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
+          const tries = [0, 0.6, -0.6, 1.1, -1.1, ...(asDot ? [1.7, -1.7, 2.3, -2.3] : dotLabels() ? [1.35, -1.35] : [])].map((k) => k * item.h).map((d) => py + d);
+          return tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        };
+        let free = findFree(false);
+        if (free === undefined && item.go && dotLabels()) free = findFree(true);
         if (free === undefined) on = false;
         else { item.off = free - py; py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       }

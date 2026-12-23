@@ -80,7 +80,7 @@ normally, live; same with the fog for the rooms and the highlights for the node 
                drag's speed), back plays orbit-reverse.mp4; at a change of direction the other film is put on the same frame
                and swapped in. No seeking while turning. After letting go it coasts down, waits 4 s, picks up over 2 s.
                Top speed 6x (measured here: the film keeps time to 4x, 5.9 of 6x, falls behind past that).
-  Live 3D      live3d.js loads the live site's own model (models\house.glb, env.glb, model.json) with Three.js r147, and a
+  Live 3D      live3d.js loads the live site's own model (models\house-light.glb, env-light.glb: its shapes alone, docs\slim-models.py; model.json) with Three.js r147, and a
                camera lined up with the film frame on screen (worst 2.9 px off). From it, as the live site draws them:
                  the lit floor (gold glow, brighter glass, gold band; brightness matched to the old filmed glow),
                  the floor under the pointer (a raycast at the live hit boxes) and the tip's anchor,

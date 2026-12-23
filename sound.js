@@ -20,21 +20,23 @@
    2026-12-11, owner picked from a samples page (styles A Apple-like, B car screen, C property film): "a mix of a and
    c": A1 hover (ONE tap of it), A2 button click, C3 room card, C4 every move (floor in/out, floor to floor, between
    stops, room in/out), A5 site opening. All Pixabay, Pixabay Content License (commercial use, no credit):
-   ui-hover-tap.mp3 = "Smartphone Touchscreen tap Sound Effect" by Desastar (sound-effects ...-585926),
-   ui-tap.mp3 = "iPhone taps" by freesound_community (...-33963), card-whoosh.mp3 = "Soft luxury air whoosh #8" by
+   ui-hover-tap.wav = "Smartphone Touchscreen tap Sound Effect" by Desastar (sound-effects ...-585926),
+   ui-tap-*.wav = "iPhone taps" by freesound_community (...-33963), card-whoosh.mp3 = "Soft luxury air whoosh #8" by
    Sdanezis (...-592506), move-whoosh.mp3 = "Soft luxury air whoosh #5" by Sdanezis (...-592509),
    glass-knock.mp3 = "Glass Knock 1" by floraphonic (...-189096). Earlier sets are in the Recycle Bin.
    Music, 2026-12-11: owner picked K4 from the samples page (chosen with Saudi clients and the Arabic voice-over in
-   mind): bed.mp3 = "Luxury" by AtlasAudio (pixabay.com/music/religious-theme-luxury-luxury-music-576645/, Pixabay
+   mind): bed-light.mp3 = "Luxury" by AtlasAudio (pixabay.com/music/religious-theme-luxury-luxury-music-576645/, Pixabay
    Content License). It dips to a third while the guide speaks (Sound.duck). */
 (() => {
   const FILES = ['in', 'out', 'glide', 'move', 'enter', 'leave', 'card', 'card-close', 'tick', 'pull', 'hover', 'open'];
   /* Which file each sound comes from (the rest are sounds/<name>.ogg). */
-  const SRC = { in: 'move-whoosh.mp3', out: 'move-whoosh.mp3', move: 'move-whoosh.mp3', glide: 'move-whoosh.mp3', enter: 'move-whoosh.mp3', leave: 'move-whoosh.mp3', card: 'card-whoosh.mp3', 'card-close': 'card-whoosh.mp3', tick: 'ui-tap.mp3', pull: 'ui-tap.mp3', hover: 'ui-hover-tap.mp3', open: 'glass-knock.mp3' };
+  const SRC = { in: 'move-whoosh.mp3', out: 'move-whoosh.mp3', move: 'move-whoosh.mp3', glide: 'move-whoosh.mp3', enter: 'move-whoosh.mp3', leave: 'move-whoosh.mp3', card: 'card-whoosh.mp3', 'card-close': 'card-whoosh.mp3', tick: 'ui-tap-button.wav', pull: 'ui-tap-pull.wav', hover: 'ui-hover-tap.wav', open: 'glass-knock.mp3' };
   /* A slice of a file (start, length in s): the hover is ONE tap of A1 (owner: "just one click not all of them"), the
      button click one tap of A2. pull = the zoom-out threshold (12-23): the clearest tap of A2; the button's own is one of
-     its faintest and could not be heard there. */
-  const SLICE = { hover: [0.03, 0.08], tick: [0.36, 0.12], pull: [29.68, 0.18], in: [0.12, null], out: [0.12, null], glide: [0.12, null], move: [0.12, null], enter: [0.12, null], leave: [0.12, null] };
+     its faintest and could not be heard there.
+     2026-12-23: these three are files of their own now, cut from the recordings at exactly those places (hover 0.03-0.11 s
+     of A1, tick 0.36-0.48 s and pull 29.68-29.86 s of A2): 37 KB instead of the whole 1 MB. */
+  const SLICE = { hover: [0, 0.08], tick: [0, 0.12], pull: [0, 0.18], in: [0.12, null], out: [0.12, null], glide: [0.12, null], move: [0.12, null], enter: [0.12, null], leave: [0.12, null] };
   /* How loud each is (the ambient and the air are loops; the rest one-shots). Kept low: under the picture, not over it. */
   /* 12-11 owner: "the sound effects clear and crisp while the music faint": effects up ~1.8x, music down. */
   const LEVEL = { ambient: 0.07, in: 0.42, out: 0.36, glide: 0.36, move: 0.32, enter: 0.4, leave: 0.32, card: 0.36, 'card-close': 0.24, tick: 2.4, pull: 2.2, hover: 0.62, open: 0.6 };
@@ -48,7 +50,8 @@
   let bed = null;
   let bedBus = null;
   let ducked = false;
-  const BED_FILE = 'sounds/bed.mp3';
+  /* 64 kbit/s (2026-12-23: 0.9 MB, was 3.5): it plays faint and with everything over 2600 Hz rolled off. */
+  const BED_FILE = 'sounds/bed-light.mp3';
   const CROSS = 8;
   let air = null;
   let started = false;
@@ -153,11 +156,11 @@
     started = true;
     if (!context()) return;
     if (on && !document.hidden) ctx.resume().catch(() => {});
+    startBed(); /* within the visitor's press, not after the files: a phone lets it play only then */
     await load();
     /* One soft whoosh opens the site's sound as the music rises (2026-12-10, owner: the opening "has no noise"). If the
        browser is still holding the sound back, it plays on the first click instead (unlock). */
     if (ctx.state === 'running') { opened = true; play('open'); }
-    startBed();
     if (buffers.air) air = loop('air');
   };
   const play = (name, { seconds = null, level = 1 } = {}) => {
@@ -283,7 +286,10 @@
   });
   /* The files fetched once the page is quiet, so the first sounds are ready. */
   const early = () => { if (on) begin().then(() => setTimeout(showGate, 250)); else (window.requestIdleCallback ? requestIdleCallback(load, { timeout: 4000 }) : setTimeout(load, 2000)); };
-  if (document.readyState === 'complete') early(); else window.addEventListener('load', early, { once: true });
+  /* With a start button of the site's own (SiteStartGate): the short sounds once that button is up, the music with the first
+     press (2026-12-23), so neither is in the way of what the button waits for. */
+  if (window.SiteStartGate) { if (window.SiteViewUp) load(); else window.addEventListener('site-view', load, { once: true }); }
+  else if (document.readyState === 'complete') early(); else window.addEventListener('load', early, { once: true });
 
   window.Sound = { play, drift, unlock, duck, get on() { return on; }, get blocked() { return !!ctx && on && ctx.state !== 'running'; } };
 })();

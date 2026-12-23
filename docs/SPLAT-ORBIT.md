@@ -54,7 +54,7 @@ The measured fidelity and performance are in the delivery's `evaluation/`.
 
 ## Loading (2026-12-22)
 - The house's files come right after the first floor's film and before every other film (app.js `houseFiles`), from the
-  moment the landing page is ready. A bar at the rest view (ui.js `paintHouse`) shows how far they are.
+  press on Start (since 2026-12-23; they come in while the opening plays). A bar at the rest view (ui.js `paintHouse`) shows how far they are.
 - `splat/orbit-light.sog` is `orbit.sog` without its view-dependent colour (the `shN` files and their entry in meta.json):
   5 MB instead of 9. It is fetched on a slow line (touch.js `SiteNet`). Make it again whenever `orbit.sog` is replaced, and
   put both sizes in `houseFiles`.

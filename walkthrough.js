@@ -95,11 +95,14 @@
   const rangeOf = (key) => tour.rooms[key].range || { left: 180, width: 360 };
   /* A phone (2026-12-14, owner: "the phone version has a broken panoram that lags"): its 360 pictures go to the graphics
      card at 4096 x 2048 at most (an 8192 x 4096 one is 100+ MB there, and several at once overran a phone's memory, so
-     pictures came up broken), and only 3 are kept there at a time (8 on a computer or tablet). */
+     pictures came up broken). */
   const PHONE = !!(window.SiteTouch && SiteTouch.small);
   const TOUCH = !!(window.SiteTouch && SiteTouch.touch);
   const maxSize = Math.min(gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 8192, PHONE ? 4096 : Infinity);
-  const ON_CARD = PHONE ? 3 : 8;
+  /* The graphics card's own limit, apart from the files' (FILE_BUDGET): a picture is 34 MB there on a phone and up to 134 MB
+     (8192 x 4096) elsewhere, whatever its file weighs. So 3 on a phone or tablet and 4 on a computer (2026-12-23; it was 8:
+     over 1 GB). */
+  const ON_CARD = TOUCH ? 3 : 4;
 
   /* The camera's axes for a view, the same way the 3D camera's lookAt builds them. */
   const axes = ({ yaw, pitch }) => {
@@ -133,20 +136,23 @@
   /* sizes and last use of the files held (PERFORMANCE PHASE 01: the cap and eviction in keepAll below) */
   const fileSizes = new Map();
   const fileUsed = new Map();
-  const fileOf = (url) => {
+  /* behind: only fetched ahead, so it gives way to a file the visitor waits for (SiteNet, touch.js). */
+  const fileOf = (url, behind = false) => {
     fileUsed.set(url, performance.now());
     if (!files.has(url)) {
-      const promise = fetch(SiteNet.film(url)).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const get = (signal) => fetch(SiteNet.film(url), { signal, priority: behind ? 'low' : 'high' }).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const promise = behind ? SiteNet.behind(url, get) : get();
       promise.then((blob) => { if (files.get(url) === promise) fileSizes.set(url, blob.size); }, () => { if (files.get(url) === promise) files.delete(url); });
       files.set(url, promise);
     }
+    if (!behind && !fileSizes.has(url)) SiteNet.now(url, files.get(url));
     return files.get(url);
   };
   const fileUrls = new Map();
-  const fileUrlOf = async (url) => {
+  const fileUrlOf = async (url, behind = false) => {
     fileUsed.set(url, performance.now());
     if (!fileUrls.has(url)) {
-      const blob = await fileOf(url);
+      const blob = await fileOf(url, behind);
       if (!fileUrls.has(url)) fileUrls.set(url, URL.createObjectURL(blob));
     }
     return fileUrls.get(url);
@@ -266,14 +272,16 @@
         while (ahead.running || ahead.jobs.length) await frame();
         await quietFrame();
         if (gen !== keeper.gen) return;
-        try { await fileUrlOf(url); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
+        try { await fileUrlOf(url, true); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
       }
       for (const url of stills) {
         if (gen !== keeper.gen) return;
         if (keeper.held.has(url)) continue;
+        await SiteNet.clear();
         await quietFrame();
         /* Held, not decoded: drawn the moment an <img> asks for it. */
         const img = new Image();
+        img.fetchPriority = 'low';
         img.src = url;
         keeper.held.set(url, img);
         await new Promise((done) => { img.onload = img.onerror = done; });
@@ -313,13 +321,15 @@
     const imageOf = () => (real ? real.image : tour.rooms[stopKey].image);
     const rangeOf = () => (real ? real.range : tour.rooms[stopKey].range || { left: 180, width: 360 });
     if (!quiet) pictureNeed.set(key, true);
+    /* being readied ahead, wanted now: its file goes first */
+    if (!quiet && files.has(imageOf())) fileOf(imageOf());
     if (pictures.has(key)) return pictures.get(key);
     if (quiet) pictureNeed.set(key, false);
     /* A phone takes the plain way below (picture -> canvas at 4096 x 2048 -> graphics card, flipped by WebGL itself): the
        banded upload relies on createImageBitmap flipping each band, which not every phone browser does, and a band laid
        the wrong way up shows as a broken, striped panorama (2026-12-14). */
     const promise = gl && window.createImageBitmap && !TOUCH ? (async () => {
-      const blob = await fileOf(imageOf());
+      const blob = await fileOf(imageOf(), quiet);
       /* Not flipped whole here (2026-12-10, smoothness: flipping a whole 8192 x 4096 picture held the page ~150 ms for each
          picture readied on a plan); each band is flipped as it is cut, below. */
       const options = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
@@ -400,7 +410,7 @@
       };
       img.onerror = () => fail(new Error(`Missing picture ${imageOf()}`));
       /* From the copy kept in memory (fileUrlOf), so a picture already fetched is not fetched again. */
-      if (gl) fileUrlOf(imageOf()).then((u) => { img.src = u; }, () => { img.src = imageOf(); });
+      if (gl) fileUrlOf(imageOf(), quiet).then((u) => { img.src = u; }, () => { img.src = imageOf(); });
       else img.src = imageOf();
     });
     pictures.set(key, promise);
@@ -408,7 +418,7 @@
     /* Keeps the stop's own picture and those of the stops it leads to on the graphics card (8 at most); older ones are
        let go (their files stay in memory, so one comes back without fetching). */
     const idOf = (k) => (realOf(k) ? realOf(k).id : k);
-    const keep = new Set([idOf(room), key, ...(tour && room ? tour.links.filter((link) => link.from === room).map((link) => idOf(link.to)) : [])]);
+    const keep = new Set([idOf(room), key, ]);
     for (const old of [...pictures.keys()]) {
       if (pictures.size <= ON_CARD) break;
       if (keep.has(old)) continue;
@@ -569,9 +579,8 @@
   /* Only once the panoramas are in the site's photoreal\ folder. */
   let realReady = false;
   /* (The site's server answers no HEAD request, so one picture is fetched whole; it is kept for when it is shown.) */
-  /* (PERFORMANCE PHASE 01: checked once the visit has started, not while the start screen loads: it is 0.66 MB) */
+  /* (2026-12-23: asked for on arriving at a stop that has one, whose picture it is, not at Start) */
   const checkReal = () => fileOf('photoreal/roofterrace.jpg').then(() => { realReady = true; if (room && !busy) placeButtons(); }).catch(() => {});
-  if (window.SiteStarted) setTimeout(checkReal, 0); else window.addEventListener('site-start', checkReal, { once: true });
   realButton.addEventListener('pointerdown', (event) => event.stopPropagation());
   realButton.addEventListener('click', async (event) => {
     event.stopPropagation();
@@ -926,13 +935,17 @@
        still lags on my iphone when the room im in has many connections"): an iPhone decoding five or six films at
        once to their first frame stalled the turning view. The film's player opens on the tap, from memory. */
     const films = [...wanted].map((file) => async () => {
-      await fileUrlOf(file);
+      await fileUrlOf(file, true);
       if (!TOUCH && !videos.has(file)) await videoReady(videoFor(file));
     });
     /* On a phone or tablet the next stops' pictures are only fetched into memory, not made ready on the graphics card:
        readying each one (a 4096 x 2048 picture drawn and handed over) stalled the turning view, and a phone holds just
        a few on the card at once anyway. */
-    const stops = [...new Set(out.map((link) => link.to))].map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image) : loadPicture(key, true)));
+    /* The guided tour's next stop first; a computer readies as many as the graphics card's share holds (ON_CARD). */
+    const order = guidedOrder();
+    const here = order.indexOf(room);
+    const steps = (key) => (order.indexOf(key) - here + order.length) % order.length;
+    const stops = [...new Set(out.map((link) => link.to))].sort((a, b) => steps(a) - steps(b)).map((key, i) => () => (TOUCH || i >= ON_CARD - 1 ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true)));
     planAhead([...films, ...stops]);
   };
   /* Resolves once the video's first frame is on screen. */
@@ -974,6 +987,7 @@
   /* ---------- Going from stop to stop. ---------- */
   const arrive = async (key, end) => {
     room = key;
+    if (REAL_CAMERAS[key] && !realReady) checkReal();
     give = 1;
     zoomRun += 1;
     const stop = tour.rooms[key];
@@ -1168,7 +1182,7 @@
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
-  const fadeTo = async (link) => {
+  const fadeTo = async (link, asked) => {
     await SiteWait.on(loadPicture(link.to));
     draw();
     const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
@@ -1179,6 +1193,7 @@
       await arrive(link.to, link.end);
       /* Phones and tablets put the new picture on screen a few frames after it is drawn (as at the end of a film). */
       for (let i = 0; i < (TOUCH ? 4 : 1); i += 1) await frame();
+      SiteTimes.room(link.to, asked);
       await copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out', fill: 'forwards' }).finished;
     } finally {
       copy.remove();
@@ -1188,6 +1203,7 @@
   /* A move, or a trip through several stops (the guided tour's), which goes straight to its last stop. */
   const goPath = async (path) => {
     if (busy || !path.length) return;
+    const asked = performance.now();
     busy = true;
     looks += 1;
     trip = newTrip();
@@ -1199,7 +1215,7 @@
     const link = path[path.length - 1];
     try {
       if (path.length === 1 && link.clips.length) await playMove(link);
-      else await fadeTo(link);
+      else await fadeTo(link, asked);
     } catch (error) {
       if (error !== CUT) console.warn(error);
       await landAt(link);
@@ -1247,10 +1263,12 @@
     })(),
     /* Opens at a stop, on its own view. */
     async enter(key, end = null) {
+      const asked = performance.now();
       await Walkthrough.ready;
       stage.hidden = false;
       busy = false;
       await arrive(key, end && Number.isFinite(end.yaw) ? { yaw: end.yaw, pitch: end.pitch, fov: end.fov || tour.rooms[key].fov } : null);
+      SiteTimes.room(key, asked);
       showButtons();
       prepareNext();
       hint.classList.add('on');
@@ -1268,8 +1286,8 @@
       await Walkthrough.ready;
       const known = (key) => tour.rooms[key];
       planAhead([
-        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image) : loadPicture(key, true))),
-        ...keys.filter(known).map((key) => () => fileOf(tour.rooms[key].image)),
+        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true))),
+        ...keys.filter(known).map((key) => () => fileOf(tour.rooms[key].image, true)),
       ]);
     },
     set hold(value) { held = !!value; },

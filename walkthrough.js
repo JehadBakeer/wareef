@@ -1265,7 +1265,7 @@
       },
     };
   };
-  const playMove = async (link) => {
+  const playMove = async (link, onStart) => {
     const clip = clipFor(link, view.yaw);
     const video = videoFor(clip.file);
     const next = loadPicture(link.to);
@@ -1287,6 +1287,7 @@
     let flatRun = null;
     try {
       await loadOrCut(start());
+      if (onStart) onStart();
       window.Sound && Sound.play('move', { seconds: video.duration || null });
       /* The photoreal moves (2026-12-18, owner's email: "photo real version of some panoramas and transitions") are made
          flat, 2:1: their first frame is the whole panorama they leave and their last the whole one they reach. Owner: "cant
@@ -1348,8 +1349,9 @@
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
-  const fadeTo = async (link, asked, facing) => {
+  const fadeTo = async (link, asked, facing, onStart) => {
     await SiteWait.on(loadPicture(link.to));
+    if (onStart) onStart();
     draw();
     const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
     copy.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none';
@@ -1367,7 +1369,7 @@
     }
   };
   /* A move, or a trip through several stops (the guided tour's), which goes straight to its last stop. */
-  const goPath = async (path, facing = null) => {
+  const goPath = async (path, facing = null, onStart = null) => {
     if (busy || !path.length) return;
     const asked = performance.now();
     busy = true;
@@ -1380,8 +1382,8 @@
     if (window.dragHint && window.dragHint.hold) window.dragHint.hold(true);
     const link = path[path.length - 1];
     try {
-      if (path.length === 1 && link.clips.length) await playMove(link);
-      else await fadeTo(link, asked, facing);
+      if (path.length === 1 && link.clips.length) await playMove(link, onStart);
+      else await fadeTo(link, asked, facing, onStart);
     } catch (error) {
       if (error !== CUT) console.warn(error);
       await landAt(link, facing);
@@ -1441,10 +1443,12 @@
       ahead.jobs = [];
     },
     /* For app.js (a floor's plan): these stops' picture files fetched into memory, and the ones in `ready` also made ready
-       on the graphics card, quietly, one at a time. */
-    async preload(keys, ready = []) {
+       on the graphics card, quietly, one at a time. `first`: the stop the guide goes to next, its file fetched before
+       everything that is only fetched ahead. */
+    async preload(keys, ready = [], first = null) {
       await Walkthrough.ready;
       const known = (key) => tour.rooms[key];
+      if (known(first)) fileOf(imageNow(first)).catch(() => {});
       planAhead([
         ...[...ready, ...keys].filter(known).map((key) => () => fileOf(lightImage(key), true)),
         ...ready.filter(known).map((key) => () => (TOUCH ? fileOf(imageNow(key), true) : loadPicture(key, true))),
@@ -1569,7 +1573,8 @@
       zoom = 1;
       draw();
     },
-    async travel(keys) {
+    /* onStart: called as the move is seen to begin, once what it needs is loaded. */
+    async travel(keys, onStart = null) {
       if (!tour || !room || busy) return false;
       const path = [];
       let at = room;
@@ -1579,7 +1584,7 @@
         path.push(link);
         at = key;
       }
-      await goPath(path);
+      await goPath(path, null, onStart);
       return room === at;
     },
     /* Cuts the move under way short: at its last stop at once. False if none is under way. */

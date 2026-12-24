@@ -2723,39 +2723,79 @@
   const OPENING_LOOK = 1200;
   /* the 720 copy is taken only if it is in within this long, else the 480 one */
   const OPENING_WAIT_720 = 5000;
+  /* The full film's first moments come in small pieces, each asked for once the last is in (2026-12-24): a whole film
+     stopped halfway went on filling a slow, far line for seconds with what the host had already sent, and the light copy
+     waited behind it. Each piece is about LOOK_PIECE_MS of the line; the rest follows in one go once the line is judged. */
+  const LOOK_PIECE_MS = 500;
+  const LOOK_PIECE = [128 * 1024, 4 * 1024 * 1024];
   const fetchOpening = async (url, onBytes) => {
     const [light, middle] = SiteNet.copies(url);
     for (;;) {
       const from = SiteNet.film(url);
       const cut = new AbortController();
-      let first = null;
-      let judged = from === light || (from !== url && from === middle) || SiteNet.choice !== 'auto';
+      const judged = from === light || (from !== url && from === middle) || SiteNet.choice !== 'auto';
       /* another quality chosen on the loading page meanwhile */
       const again = () => { if (SiteNet.choice !== 'auto' && SiteNet.film(url) !== from) cut.abort(); };
       window.addEventListener('site-quality', again);
       try {
-        const got = await fetchWhole(from, (have, total) => {
-          const now = performance.now();
-          if (!first) first = { now, have };
-          else if (!judged && total && now - first.now > OPENING_LOOK) {
-            judged = true;
-            const perMs = (have - first.have) / (now - first.now);
-            if ((total - have) / perMs > OPENING_WAIT) {
-              /* under the rate the full film needs, so never judged as a fast line */
-              const small = middle !== light && (total * 0.42) / perMs < OPENING_WAIT_720;
-              SiteNet.judge(Math.min((perMs * 8) / 1000, small ? 6.9 : 2.4));
-              cut.abort();
-              return;
-            }
-          }
-          onBytes(have, total);
-        }, cut.signal);
+        const got = judged ? await fetchWhole(from, onBytes, cut.signal) : await fetchLooking(from, onBytes, cut.signal, (left, total, perMs) => {
+          if (left / perMs <= OPENING_WAIT) return true;
+          /* under the rate the full film needs, so never judged as a fast line */
+          const small = middle !== light && (total * 0.42) / perMs < OPENING_WAIT_720;
+          SiteNet.judge(Math.min((perMs * 8) / 1000, small ? 6.9 : 2.4));
+          return false;
+        });
+        if (!got) continue;
         filmFrom.set(url, from);
         return got;
       } catch (error) {
         if (!cut.signal.aborted) throw error;
       } finally { window.removeEventListener('site-quality', again); }
     }
+  };
+  /* The film in pieces until OPENING_LOOK has passed, then the rest; null if goOn(bytes left, bytes in all, bytes per ms)
+     says no. A host that keeps the film in parts (fetchWhole) gives it whole. */
+  const fetchLooking = async (url, onBytes, signal, goOn) => {
+    const pieces = [];
+    let have = 0;
+    let total = 0;
+    let began = 0;
+    let looked = false;
+    let size = LOOK_PIECE[0];
+    do {
+      const response = await fetch(url, { signal, headers: { Range: `bytes=${have}-${looked ? '' : have + size - 1}` } });
+      if (!response.ok) return fetchWhole(url, onBytes, signal);
+      const whole = response.status !== 206;
+      total = Number(whole ? response.headers.get('Content-Length') : (response.headers.get('Content-Range') || '').split('/')[1]) || 0;
+      if (whole) { pieces.length = 0; have = 0; }
+      const from = performance.now();
+      const before = have;
+      began = began || from;
+      const reader = response.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        pieces.push(value);
+        have += value.length;
+        onBytes(have, total);
+        /* no pieces to be had: judged while it comes, as it was before */
+        const ms = performance.now() - from;
+        if (whole && !looked && total && ms > OPENING_LOOK) {
+          looked = true;
+          if (!goOn(total - have, total, have / ms)) { reader.cancel().catch(() => {}); return null; }
+        }
+      }
+      if (whole) break;
+      if (have === before) throw new Error(`${url}: an empty piece`);
+      const now = performance.now();
+      const perMs = (have - before) / Math.max(1, now - from);
+      size = Math.round(Math.min(LOOK_PIECE[1], Math.max(LOOK_PIECE[0], perMs * LOOK_PIECE_MS)));
+      if (!looked && have < total && now - began > OPENING_LOOK) {
+        looked = true;
+        if (!goOn(total - have, total, perMs)) return null;
+      }
+    } while (have < total);
+    return URL.createObjectURL(new Blob(pieces, { type: 'video/mp4' }));
   };
   const fetchWhole = async (url, onBytes, signal) => {
     let responses = [await fetch(url, { signal })];

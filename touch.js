@@ -67,12 +67,15 @@ window.SiteNet = (() => {
     window.dispatchEvent(new CustomEvent('site-quality', { detail: { level: net.level, by: 'hand' } }));
   };
   /* A film's copies, lightest first; the last is the full one. The upright phone films have copies of their own; the
-     other phone films (flights/phone/, 480 lines) are light already. */
+     upright phone films of the upper floors exist in one size only (540 x 960). */
   net.copies = (src) => {
     const tall = /^flights\/phone\/((?:drop|ground-in|ground-out)-tall\.mp4)$/.exec(src || '');
     if (tall) return [`flights/phone/480/${tall[1]}`, `flights/phone/light/${tall[1]}`, src];
     const wide = /^flights\/([^/]+\.mp4)$/.exec(src || '');
     if (wide) return [`flights/phone/${wide[1]}`, `flights/720/${wide[1]}`, src];
+    /* a phone's wide films (held sideways, and the floor switches): the 720 copy is their full one */
+    const small = /^flights\/phone\/((?!.*-tall\.)[^/]+\.mp4)$/.exec(src || '');
+    if (small) return [src, src, `flights/720/${small[1]}`];
     return [src, src, src];
   };
   net.film = (src) => net.copies(src)[LEVELS.indexOf(net.level)];
@@ -85,6 +88,57 @@ window.SiteNet = (() => {
     const phone = `shots/phone/${shot[1]}`;
     return [`shots/2048/${shot[1]}`, phone, window.SiteTouch && SiteTouch.small ? phone : image];
   };
+  /* A still picture's copies, lightest first (2026-12-24, owner: "span across all assets in the site moves/films 360s and
+     images"; made by docs/make-copies.py): the rooms' images, the plan's room photos, the floor plans, the house's
+     pictures, the loading page's. */
+  net.pictures = (file) => {
+    const at = (level) => file.replace('/', `/${level}/`);
+    if (/^(pictures\/[^/]+|plans)\/[^/]+\.jpg$/.test(file) || file === 'flights/phone/ground-rest-tall.jpg') return [at('480'), at('720'), file];
+    if (/^(photos\/[^/]+\/[^/]+\.jpg|landing\/[^/]+\.webp)$/.test(file)) return [at('480'), file, file];
+    if (file === 'ui/house.jpg') return ['ui/house-phone.jpg', 'ui/720/house.jpg', file];
+    if (file === 'ui/house-phone.jpg') return [file, file, 'ui/720/house.jpg'];
+    return [file, file, file];
+  };
+  /* The copy to show at once, and the one to end on: on Auto the full one follows (on a very slow line the one after the
+     lightest), as for the rooms' 360s. */
+  net.picture = (file) => net.pictures(file)[LEVELS.indexOf(net.level)];
+  net.pictureEnd = (file) => (net.choice !== 'auto' || saver ? net.picture(file) : net.pictures(file)[net.level === '480' ? 1 : 2]);
+  /* Fetched and decoded behind what the visitor waits for, one at a time; done(copy) if it is still wanted by then. */
+  let line = Promise.resolve();
+  net.follow = (file, wanted, done) => {
+    const from = net.picture(file);
+    if (net.pictureEnd(file) === from) return;
+    line = line.then(async () => {
+      await net.clear();
+      const end = net.pictureEnd(file);
+      if (!wanted() || end === from) return;
+      const img = new Image();
+      img.fetchPriority = 'low';
+      img.src = end;
+      await img.decode();
+      if (wanted()) done(img, end);
+    }).catch(() => {}); /* the lighter one stays */
+  };
+  /* A picture put in an img: the line's copy now, the full one after it. follow: false = the caller asks for that later. */
+  net.show = (img, file, follow = true) => {
+    img.dataset.file = file;
+    img.src = net.picture(file);
+    if (follow) net.sharpen(img);
+  };
+  net.sharpen = (img) => {
+    const { file } = img.dataset;
+    if (file) net.follow(file, () => img.isConnected && img.dataset.file === file, (full, end) => { img.src = end; });
+  };
+  /* a quality chosen by hand: the pictures on the page change to it */
+  window.addEventListener('site-quality', (event) => {
+    if (event.detail.by !== 'hand') return;
+    document.querySelectorAll('img[data-file]').forEach((img) => {
+      const { file } = img.dataset;
+      const next = new Image();
+      next.src = net.picture(file);
+      next.decode().then(() => { if (img.dataset.file === file && next.getAttribute('src') === net.picture(file)) { img.src = net.picture(file); net.sharpen(img); } }, () => {});
+    });
+  });
   net.judge = (mbps) => {
     net.mbps = mbps;
     if (saver) return;

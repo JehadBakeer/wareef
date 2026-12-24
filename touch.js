@@ -45,11 +45,17 @@ window.SiteNet = (() => {
   let auto = saver ? '480' : '1080';
   let choice = 'auto';
   try { choice = localStorage.getItem('site-res') || 'auto'; } catch (error) { /* private window */ }
-  if (!LEVELS.includes(choice)) choice = 'auto';
-  const net = { mbps: null, saver, levels: ['auto', ...LEVELS] };
+  if (![...LEVELS, 'max'].includes(choice)) choice = 'auto';
+  const net = { mbps: null, saver };
+  const touch = () => !!(window.SiteTouch && SiteTouch.touch);
   Object.defineProperties(net, {
-    choice: { get: () => choice },
-    level: { get: () => (choice === 'auto' ? auto : choice) },
+    /* Max (2026-12-24, owner: "add the max settings"), on computers only: the 1080 files, the rooms drawn larger
+       (walkthrough.js sizeCanvas) */
+    levels: { get: () => ['auto', ...LEVELS, ...(touch() ? [] : ['max'])] },
+    choice: { get: () => (choice === 'max' && touch() ? '1080' : choice) },
+    level: { get: () => (choice === 'auto' ? auto : choice === 'max' ? '1080' : choice) },
+    /* the line is known to be fast, or nothing was downloaded to judge it by */
+    fast: { get: () => net.level === '1080' && (net.mbps === null || net.mbps > STEPS.from720) },
     /* anything under the full quality */
     slow: { get: () => net.level !== '1080' },
   });

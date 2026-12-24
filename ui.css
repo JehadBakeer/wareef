@@ -464,6 +464,8 @@ html[dir="rtl"] .wx-details.is-desk { inset: calc(78px + var(--safe-t)) auto cal
 .wx-set-speed > span { display: block; margin-bottom: 8px; }
 .wx-set-speed > div { display: flex; gap: 6px; }
 .wx-set-speed button { flex: 1; min-height: 36px; border: 0; border-radius: 999px; background: rgba(36, 52, 60, 0.08); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.wx-set-quality > div { gap: 4px; }
+.wx-set-quality button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; }
 .wx-set-speed button:hover { background: rgba(36, 52, 60, 0.16); }
 .wx-set-speed button.is-on { background: #24343c; color: #9cc2d4; }
 

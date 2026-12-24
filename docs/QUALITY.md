@@ -1,4 +1,4 @@
-# Quality (Auto / 480 / 720 / 1080)
+# Quality (Auto / 480 / 720 / 1080 / Max)
 
 The choice is on the loading page and in the settings (ui.js), kept in `localStorage 'site-res'`; `SiteNet` in touch.js decides the level. All copies were made from the full files, nothing was rendered.
 
@@ -13,6 +13,8 @@ The choice is on the loading page and in the settings (ui.js), kept in `localSto
 | Turning house: pixels at most | 854 x 480 | 1280 x 720 | 1920 x 1080 (phone 3 million) |
 
 The other phone films have one size. Plans, room photos and fog have one size.
+
+**Max** is on computers only: the 1080 files, with the room view drawn at 2880 x 1620, about all the detail an 8192 picture holds through a stop's lens. The films and the turning house are as at 1080. Auto takes it by itself when the window is over 1200 real pixels tall (or as wide in 16:9) and the line is fast, and goes back to 1080 if turning is slow.
 
 **Auto** follows the measured line: 480 under 2.5 Mbit/s, 720 under 7, 1080 over 11 (between, it stays as it is). It only picks what comes *first*: a room's sharp picture follows quietly, and so does the house's full copy once the line proves fast. The drawn size is lowered only when the device is slow, never for the line. A level chosen by hand is shown as chosen. If 1080 has already been downloaded, choosing a lower level keeps the house's file and draws it with fewer pixels.
 

@@ -120,12 +120,18 @@
   /* The room gives a little under the pull to leave it (ui.js paintPull): the lens opens by this factor, the stop's own
      view.fov untouched. */
   let give = 1;
+  /* A stop may ask for a wider lens on an upright phone (tour.json phoneFov; the majlis, 2026-12-23, owner: "without
+     feeling too close"): its 360 picture is taken well inside the seating. Everywhere else the stop's own lens. */
+  const baseFov = () => {
+    const stop = tour && room && tour.rooms[room];
+    return PHONE && stop && stop.phoneFov && stage.clientHeight > stage.clientWidth ? Math.max(view.fov, stop.phoneFov) : view.fov;
+  };
   /* The visitor's zoom into the picture (2026-12-23, owner: "restore the zoom on all platforms in the panoramas"):
      1 = the stop's own view, up to ZOOM_MAX times larger. */
   const ZOOM_MAX = 2.5;
   let zoom = 1;
   let zoomRun = 0;
-  const lensFov = () => (2 * Math.atan(Math.tan(rad(view.fov * give) / 2) / zoom) * 180) / Math.PI;
+  const lensFov = () => (2 * Math.atan(Math.tan(rad(baseFov() * give) / 2) / zoom) * 180) / Math.PI;
 
   /* ---------- What may come next, loaded while the visitor looks (owner, 2026-12-05: "make the process of loading
      potential next steps in the meantime"). Files are fetched once and kept in memory (the 360 pictures, about 1 MB each,

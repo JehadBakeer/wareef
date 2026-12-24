@@ -42,7 +42,7 @@
        walk goes from the street straight into the majlis; of the entrance's recording only the guest WC and basins are
        still played, in the majlis. */
     { id: 'majlis', file: '07_majlis.mp3', stop: 'majlis', from: 'outside', steps: [
-      { from: 0, to: 4.86, looks: [[0, -49.79, -11, 1.2]] },
+      { from: 0, to: 4.86, looks: [[0, -90, -9, 1.2]] },
       /* "And here are the guest WC and washbasins": the WC, then the basins, as he names them. */
       { file: '06_entrance.mp3', from: 7.04, to: null, pics: [[0.74, 4], [2.09, 5]], afterLooks: true },
     ] },

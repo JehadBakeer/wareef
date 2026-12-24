@@ -859,11 +859,18 @@
     pv = makeView(level, box);
     pv.mix = 0;
     applyPlan();
-    const line = g ? g.comeWithMe() : null;
+    /* "Come with me" starts with the film's first picture (2026-12-24, owner: "the guide starts talking before the
+       transition load pause the voice to start with the video"); with no film, once the plan is up. */
+    let line = null;
+    const speak = () => { if (g && !line) line = g.comeWithMe(); };
+    if (g) g.readyComeWithMe();
     for (let i = 0; i < 40 && (h.busy || h.mode !== 'building'); i += 1) await wait(100);
+    window.addEventListener('site-floor-film', speak, { once: true });
     await h.enterFloor(level);
+    window.removeEventListener('site-floor-film', speak);
     userPlan = false;
     if (h.mode !== 'floor') { rising = false; setBar(true); clearCaption('rise'); return; }
+    speak();
     clearCaption('rise');
     setScreen('plan');
     setBar(true);

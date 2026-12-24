@@ -213,6 +213,7 @@
       <div class="wx-load-brand"><b data-t="brand"></b><span>A28</span></div>
       <button class="wx-pill wx-load-lang" type="button" data-el="lang0"></button>
       <div class="wx-load-device" data-el="deviceRow" role="group"></div>
+      <div class="wx-load-device wx-load-quality" data-el="qualityRow" role="group"></div>
       <div class="wx-load-track"><span class="wx-load-fill" data-el="loadFill"></span></div>
       <p data-el="loadText" role="status" aria-live="polite"></p>
       <p class="wx-load-fact" data-el="loadFact"></p>
@@ -365,6 +366,7 @@
     if (window.siteLanguage) window.siteLanguage.set(ar() ? 'en' : 'ar');
     paint();
     paintMoves();
+    paintQuality();
   };
 
   const soundKey = 'site-sound';
@@ -405,8 +407,24 @@
     const sp = g ? g.speed : 1;
     $.settings.innerHTML = `<h3>${ar() ? 'الإعدادات' : 'Settings'}</h3>`
       + switchRow('pics', ar() ? 'صور الغرف أثناء الجولة' : 'Pictures in the tour', !(g && g.skipPictures))
-      + `<div class="wx-set-speed"><span>${ar() ? 'سرعة المرشد' : 'Guide speed'}</span><div>${SPEEDS.map((v) => `<button type="button" data-speed="${v}" class="${Math.abs(v - sp) < 0.01 ? 'is-on' : ''}" aria-pressed="${Math.abs(v - sp) < 0.01}">${ar() ? num(v) : v}×</button>`).join('')}</div></div>`;
+      + `<div class="wx-set-speed"><span>${ar() ? 'سرعة المرشد' : 'Guide speed'}</span><div>${SPEEDS.map((v) => `<button type="button" data-speed="${v}" class="${Math.abs(v - sp) < 0.01 ? 'is-on' : ''}" aria-pressed="${Math.abs(v - sp) < 0.01}">${ar() ? num(v) : v}×</button>`).join('')}</div></div>`
+      + `<div class="wx-set-speed"><span>${ar() ? 'الجودة' : 'Quality'}</span><div>${qualityButtons()}</div></div>`;
   };
+  /* The quality (2026-12-24, owner: "add the adaptive quality", "also in the settings"): the same choice on the loading page
+     and in the settings. Auto follows the line (touch.js SiteNet). */
+  const qualityButtons = () => SiteNet.levels.map((v) => `<button type="button" data-quality="${v}" class="${v === SiteNet.choice ? 'is-on' : ''}" aria-pressed="${v === SiteNet.choice}">${v === 'auto' ? (ar() ? 'تلقائي' : 'Auto') : ar() ? num(v) : v}</button>`).join('');
+  const paintQuality = () => {
+    $.qualityRow.setAttribute('aria-label', ar() ? 'الجودة' : 'Quality');
+    $.qualityRow.innerHTML = qualityButtons();
+  };
+  $.qualityRow.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quality]');
+    if (!b) return;
+    SiteNet.choose(b.dataset.quality);
+    paintQuality();
+    $.qualityRow.querySelector('.is-on').focus({ preventScroll: true });
+  });
+  paintQuality();
   let setFrom = null;
   const closeSettings = () => { if ($.settings.hidden) return; $.settings.hidden = true; [$.setBtn, $.setBtn2].forEach((b) => b.setAttribute('aria-expanded', 'false')); };
   const openSettings = (from) => {
@@ -430,6 +448,8 @@
     const g = G();
     if (row && row.dataset.set === 'pics' && g) g.skipPictures = !g.skipPictures;
     if (sp && g) g.speed = Number(sp.dataset.speed);
+    const quality = e.target.closest('[data-quality]');
+    if (quality) { SiteNet.choose(quality.dataset.quality); paintQuality(); }
     paintMoves();
   });
   $.settings.addEventListener('pointerdown', (e) => e.stopPropagation());

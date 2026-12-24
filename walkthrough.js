@@ -88,6 +88,7 @@
     setupGL();
     pictures.clear();
     pictureNeed.clear();
+    pictureFrom.clear();
     flatTexture.texture = null;
     if (room) loadPicture(room).then((p) => { shown = p; redraw(); }).catch(() => {});
   });
@@ -146,7 +147,7 @@
   const fileOf = (url, behind = false) => {
     fileUsed.set(url, performance.now());
     if (!files.has(url)) {
-      const get = (signal) => fetch(SiteNet.film(url), { signal, priority: behind ? 'low' : 'high' }).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const get = (signal) => fetch(url, { signal, priority: behind ? 'low' : 'high' }).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
       const promise = behind ? SiteNet.behind(url, get) : get();
       promise.then((blob) => { if (files.get(url) === promise) fileSizes.set(url, blob.size); }, () => { if (files.get(url) === promise) files.delete(url); });
       files.set(url, promise);
@@ -221,8 +222,7 @@
     const stills = [];
     stops.forEach((key, j) => {
       const stop = tour.rooms[key];
-      const real = realOf(key);
-      blobs.push(real ? real.image : stop.image);
+      blobs.push(imageNow(key));
       const prev = j ? stops[j - 1] : null;
       tour.links.forEach((link) => { if (link.to === key && link.from === prev) (link.clips || []).forEach((clip) => clip && clip.file && blobs.push(clip.file)); });
       (stop.pictures || []).forEach((p) => p && p.file && stills.push(p.file));
@@ -234,14 +234,12 @@
     const keep = new Set(keeper.window);
     videos.forEach((video, file) => keep.add(file));
     if (room && tour.rooms[room]) {
-      const real = realOf(room);
-      keep.add(real ? real.image : tour.rooms[room].image);
+      keep.add(imageNow(room));
       tour.links.forEach((link) => {
         if (link.from !== room && link.to !== room) return;
         (link.clips || []).forEach((clip) => clip && clip.file && keep.add(clip.file));
         const other = link.from === room ? link.to : link.from;
-        const r2 = realOf(other);
-        if (tour.rooms[other]) keep.add(r2 ? r2.image : tour.rooms[other].image);
+        if (tour.rooms[other]) keep.add(imageNow(other));
       });
     }
     return keep;
@@ -280,6 +278,7 @@
         if (gen !== keeper.gen) return;
         try { await fileUrlOf(url, true); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
       }
+      await sharpening; /* the room the visitor looks at made sharp comes before the stills */
       for (const url of stills) {
         if (gen !== keeper.gen) return;
         if (keeper.held.has(url)) continue;
@@ -321,21 +320,135 @@
     const centre = (Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]) * 180) / Math.PI;
     return { id: `${key}~real`, image: `photoreal/${key}.jpg`, range: { left: centre + 180, width: 360 } };
   };
+  /* ---------- The quality (2026-12-24, owner: "add the adaptive quality"; SiteNet in touch.js). A room comes in the copy
+     the line can take, so it is on screen soon, and on Auto its sharp picture follows quietly and takes its place
+     (sharpen). A quality chosen by hand is shown as chosen. ---------- */
+  const fullImage = (key) => (realOf(key) || tour.rooms[key]).image;
+  /* A computer with little memory stops at the 4096 pictures (an 8192 one is 134 MB on the card), as does one that has
+     shown itself too slow (heavy, below). */
+  let heavy = !PHONE && (navigator.deviceMemory || 8) <= 4;
+  const finest = () => (heavy ? 1 : 2);
+  const steady = () => Math.min(finest(), ['480', '720', '1080'].indexOf(SiteNet.level));
+  /* The copy to show now: the line's, or on Auto a sharper one if it is already here. */
+  const imageNow = (key) => {
+    const copies = SiteNet.panos(fullImage(key));
+    if (SiteNet.choice === 'auto') for (let i = finest(); i > steady(); i -= 1) if (fileSizes.has(copies[i])) return copies[i];
+    return copies[steady()];
+  };
+  /* The copy it should end up as: on Auto the finest, on a very slow line the one after the lightest. */
+  const imageBest = (key) => SiteNet.panos(fullImage(key))[SiteNet.choice !== 'auto' || SiteNet.saver ? steady() : SiteNet.level === '480' ? Math.min(1, finest()) : finest()];
+  /* which copy each picture on the graphics card was made from */
+  const pictureFrom = new Map();
+  let sharpening = Promise.resolve();
+  let sharpenRun = 0;
+  /* now: the visitor just chose this quality, so its file goes first; otherwise the ways on come first. */
+  const sharpen = (stopKey, now = false) => {
+    const mine = (sharpenRun += 1);
+    const off = () => mine !== sharpenRun || room !== stopKey;
+    sharpening = (async () => {
+      if (!gl) return;
+      if (!now) do { await quietFrame(); } while (!off() && (ahead.running || ahead.jobs.length));
+      if (off()) return;
+      const image = now ? imageNow(stopKey) : imageBest(stopKey);
+      const key = realOf(stopKey) ? realOf(stopKey).id : stopKey;
+      if (pictureFrom.get(key) === image) return;
+      await fileOf(image, !now);
+      await quietFrame();
+      if (off()) return;
+      const picture = await makePicture(stopKey, image, true);
+      while (busy && !off()) await frame();
+      const old = pictures.get(key);
+      const drop = (p) => { if (p && p.texture && p !== picture) gl.deleteTexture(p.texture); };
+      if (off() || !old || glLost) { drop({ texture: picture.texture }); return; }
+      const before = await old;
+      if (off() || pictures.get(key) !== old) { gl.deleteTexture(picture.texture); return; }
+      pictures.set(key, Promise.resolve(picture));
+      pictureFrom.set(key, image);
+      shown = picture;
+      draw();
+      drop(before);
+    })().catch(() => {}); /* the picture on screen stays */
+    return sharpening;
+  };
+  /* The view is drawn at 1080 lines at full quality, 720 below it, or once the device has shown itself too slow. */
+  const sizeCanvas = () => {
+    const h = gl && !heavy && !(SiteNet.choice !== 'auto' && SiteNet.slow) ? 1080 : 720;
+    if (canvas.height === h) return;
+    canvas.width = (h * 16) / 9;
+    canvas.height = h;
+    if (shown) draw();
+  };
+  /* Too slow: while the view is turned by hand, the slowest tenth of the frames over 34 ms, twice in a row (45 frames
+     each). Gaps over 150 ms are the hand standing still or a file being read, not a slow picture. */
+  const SLOW_FRAME = 34;
+  const pace = { last: 0, gaps: [], bad: 0 };
+  const watchPace = () => {
+    const t = performance.now();
+    const gap = t - pace.last;
+    pace.last = t;
+    if (heavy || !stage.classList.contains('dragging') || gap > 150) return;
+    pace.gaps.push(gap);
+    if (pace.gaps.length < 45) return;
+    const slowest = pace.gaps.sort((a, b) => a - b)[40];
+    pace.gaps = [];
+    pace.bad = slowest > SLOW_FRAME ? pace.bad + 1 : 0;
+    if (pace.bad < 2 || SiteNet.choice !== 'auto') return;
+    heavy = true;
+    sizeCanvas();
+  };
+  window.addEventListener('site-quality', (event) => {
+    sizeCanvas();
+    if (event.detail.by !== 'hand' || !tour) return; /* the line changed: what is fetched from now on follows it */
+    /* the other rooms' pictures are made again in the chosen quality when they are next needed */
+    const here = room && (realOf(room) ? realOf(room).id : room);
+    [...pictures.keys()].forEach((key) => {
+      if (key === here) return;
+      pictures.get(key).then((p) => { if (gl && p.texture && p !== shown) gl.deleteTexture(p.texture); }).catch(() => {});
+      pictures.delete(key);
+      pictureNeed.delete(key);
+      pictureFrom.delete(key);
+    });
+    if (!room) return;
+    const stop = room;
+    SiteWait.on(sharpen(stop, true)).then(() => { if (room !== stop || busy) return; prepareNext(); if (keeper.gen) keepAll(); });
+  });
   const loadPicture = (stopKey, quiet = false) => {
     const real = realOf(stopKey);
     const key = real ? real.id : stopKey;
-    const imageOf = () => (real ? real.image : tour.rooms[stopKey].image);
-    const rangeOf = () => (real ? real.range : tour.rooms[stopKey].range || { left: 180, width: 360 });
-    if (!quiet) pictureNeed.set(key, true);
+    const image = imageNow(stopKey);
     /* being readied ahead, wanted now: its file goes first */
-    if (!quiet && files.has(imageOf())) fileOf(imageOf());
+    if (!quiet) pictureNeed.set(key, true);
+    if (!quiet && pictures.has(key)) { if (files.has(pictureFrom.get(key))) fileOf(pictureFrom.get(key)); }
     if (pictures.has(key)) return pictures.get(key);
     if (quiet) pictureNeed.set(key, false);
+    const promise = makePicture(stopKey, image, quiet, key);
+    pictures.set(key, promise);
+    pictureFrom.set(key, image);
+    promise.catch(() => { if (pictures.get(key) === promise) { pictures.delete(key); pictureFrom.delete(key); } });
+    /* Keeps the stop's own picture and those of the stops it leads to on the graphics card (ON_CARD at most); older ones
+       are let go (their files stay in memory, so one comes back without fetching). */
+    const idOf = (k) => (realOf(k) ? realOf(k).id : k);
+    const keep = new Set([idOf(room), key]);
+    for (const old of [...pictures.keys()]) {
+      if (pictures.size <= ON_CARD) break;
+      if (keep.has(old)) continue;
+      pictures.get(old).then((p) => { if (gl && p.texture) gl.deleteTexture(p.texture); }).catch(() => {});
+      pictures.delete(old);
+      pictureNeed.delete(old);
+      pictureFrom.delete(old);
+    }
+    return promise;
+  };
+  /* One stop's picture made from one of its copies. needKey: where a visitor's sudden need of it is told (pictureNeed). */
+  const makePicture = (stopKey, image, quiet, needKey = null) => {
+    const real = realOf(stopKey);
+    const key = needKey;
+    const rangeOf = () => (real ? real.range : tour.rooms[stopKey].range || { left: 180, width: 360 });
     /* A phone takes the plain way below (picture -> canvas at 4096 x 2048 -> graphics card, flipped by WebGL itself): the
        banded upload relies on createImageBitmap flipping each band, which not every phone browser does, and a band laid
        the wrong way up shows as a broken, striped panorama (2026-12-14). */
-    const promise = gl && window.createImageBitmap && !TOUCH ? (async () => {
-      const blob = await fileOf(imageOf(), quiet);
+    return gl && window.createImageBitmap && !TOUCH ? (async () => {
+      const blob = await fileOf(image, quiet);
       /* Not flipped whole here (2026-12-10, smoothness: flipping a whole 8192 x 4096 picture held the page ~150 ms for each
          picture readied on a plan); each band is flipped as it is cut, below. */
       const options = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
@@ -414,28 +527,15 @@
         const span = rangeOf(key);
         done({ texture, range: [rad(span.left), rad(span.width)] });
       };
-      img.onerror = () => fail(new Error(`Missing picture ${imageOf()}`));
+      img.onerror = () => fail(new Error(`Missing picture ${image}`));
       /* From the copy kept in memory (fileUrlOf), so a picture already fetched is not fetched again. */
-      if (gl) fileUrlOf(imageOf(), quiet).then((u) => { img.src = u; }, () => { img.src = imageOf(); });
-      else img.src = imageOf();
+      if (gl) fileUrlOf(image, quiet).then((u) => { img.src = u; }, () => { img.src = image; });
+      else img.src = image;
     });
-    pictures.set(key, promise);
-    promise.catch(() => { if (pictures.get(key) === promise) pictures.delete(key); });
-    /* Keeps the stop's own picture and those of the stops it leads to on the graphics card (8 at most); older ones are
-       let go (their files stay in memory, so one comes back without fetching). */
-    const idOf = (k) => (realOf(k) ? realOf(k).id : k);
-    const keep = new Set([idOf(room), key, ]);
-    for (const old of [...pictures.keys()]) {
-      if (pictures.size <= ON_CARD) break;
-      if (keep.has(old)) continue;
-      pictures.get(old).then((p) => { if (gl && p.texture) gl.deleteTexture(p.texture); }).catch(() => {});
-      pictures.delete(old);
-      pictureNeed.delete(old);
-    }
-    return promise;
   };
 
   let shown = null;
+  sizeCanvas();
   let drawQueued = false;
   /* The 2D way: the screen cut into a grid of triangles; each corner is looked up in the panorama exactly as WebGL would, and each triangle's piece of the picture is stretched onto it. */
   /* While dragging, a coarser grid keeps it smooth; the fine one is drawn again as soon as the drag ends. */
@@ -525,6 +625,7 @@
   const draw = () => {
     drawQueued = false;
     if (!shown || glLost) return;
+    watchPace();
     if (!gl) {
       drawFlat();
       placeButtons();
@@ -951,7 +1052,7 @@
     const order = guidedOrder();
     const here = order.indexOf(room);
     const steps = (key) => (order.indexOf(key) - here + order.length) % order.length;
-    const stops = [...new Set(out.map((link) => link.to))].sort((a, b) => steps(a) - steps(b)).map((key, i) => () => (TOUCH || i >= ON_CARD - 1 ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true)));
+    const stops = [...new Set(out.map((link) => link.to))].sort((a, b) => steps(a) - steps(b)).map((key, i) => () => (TOUCH || i >= ON_CARD - 1 ? fileOf(imageNow(key), true) : loadPicture(key, true)));
     planAhead([...films, ...stops]);
   };
   /* Resolves once the video's first frame is on screen. */
@@ -1007,6 +1108,7 @@
     draw();
     /* the rooms-ahead window moves with the visitor (PERFORMANCE PHASE 01) */
     if (keeper.gen) keepAll();
+    sharpen(key);
   };
 
   /* The video made from the start angle nearest a view's yaw. */
@@ -1253,17 +1355,11 @@
       /* tour.js carries the same data for a page opened straight from the folder; served, tour.json is read fresh. */
       tour = fromFile && window.TOUR_DATA ? window.TOUR_DATA : await fetch('tour.json', { cache: 'no-cache' }).then((response) => response.json()).catch(() => window.TOUR_DATA);
       if (!tour) throw new Error('tour.json and tour.js are both missing');
-      /* Phones (2026-12-14, owner: "the photo real images are fine just the normal ones lag"): the stops' own 8192 x 4096
-         pictures took a phone a long, memory-hungry decode and shrink each time; a phone reads 4096 x 2048 copies in
-         shots/phone/ instead (the size the photoreal ones already are). */
       /* And the moves between stops: 854 x 480 copies in moves/phone/ (24 MB instead of 71 MB, 2026-12-15, owner: a phone
          on a bad connection). */
-      /* (2026-12-18: the files sit in a folder per floor, 0-ground / 1-first / 2-roof; a stop whose picture is already
-         phone-sized, as the photoreal ground floor ones, names it in phoneImage and has no copy in shots/phone/.) */
       /* Every move fades: no film is listed, so none is fetched. */
       tour.links.forEach((link) => { link.clips = []; });
       if (PHONE) tour.links.forEach((link) => (link.clips || []).forEach((clip) => { if (/^moves\/(?!phone\/).+\.mp4$/.test(clip.file)) clip.file = clip.file.replace('moves/', 'moves/phone/'); }));
-      if (PHONE) Object.values(tour.rooms).forEach((stop) => { if (stop.phoneImage) stop.image = stop.phoneImage; else if (stop.image && /^shots\/(?!phone\/).+\.jpg$/.test(stop.image)) stop.image = stop.image.replace('shots/', 'shots/phone/'); });
       loading.classList.add('off');
       return tour;
     })(),
@@ -1292,8 +1388,8 @@
       await Walkthrough.ready;
       const known = (key) => tour.rooms[key];
       planAhead([
-        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true))),
-        ...keys.filter(known).map((key) => () => fileOf(tour.rooms[key].image, true)),
+        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf(imageNow(key), true) : loadPicture(key, true))),
+        ...keys.filter(known).map((key) => () => fileOf(imageNow(key), true)),
       ]);
     },
     set hold(value) { held = !!value; },

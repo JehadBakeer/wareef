@@ -488,7 +488,12 @@ html[dir="rtl"] .wx-details.is-desk { inset: calc(78px + var(--safe-t)) auto cal
 .wx-load-device button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .wx-load-device button:hover { background: rgba(255, 255, 255, 0.14); }
 .wx-load-device button.is-on { background: #fff; color: #24343c; }
-html.touch .wx-load-device { display: none; } /* real touch devices, and inside device.html (it has its own bar) */
+/* the quality, a row under the devices' (2026-12-24) */
+.wx-load-quality { top: calc(70px + var(--safe-t)); }
+html.touch .wx-load-quality { top: calc(22px + var(--safe-t)); }
+html.touch .wx-load-quality button { min-height: 40px; }
+@media (max-width: 599px) { .wx-load-quality, html.touch .wx-load-quality { top: calc(98px + var(--safe-t)); } }
+html.touch .wx-load-device:not(.wx-load-quality) { display: none; } /* real touch devices, and inside device.html (it has its own bar) */
 
 /* The floor tour's bar on the plan (owner 12-18): shown over the plan card while the tour runs; the plan's own start
    button and note step aside; the bar's "plan" button is not needed there. */

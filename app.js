@@ -529,10 +529,30 @@
      "make the process of loading potential next steps in the meantime"), one at a time after the orbit is up. */
   const filmUrls = new Map();
   const filmJobs = new Map();
+  /* which copy of a film is the one held (SiteNet.film) */
+  const filmFrom = new Map();
   const keepFilm = (src) => {
     if (!src || filmUrls.has(src)) return Promise.resolve();
-    if (!filmJobs.has(src)) filmJobs.set(src, SiteNet.behind(src, (signal) => fetch(SiteNet.film(src), { signal, priority: 'low' }).then((r) => (r.ok ? r.blob() : null))).then((blob) => { if (blob) filmUrls.set(src, URL.createObjectURL(blob)); }).catch(() => {}).finally(() => filmJobs.delete(src)));
+    if (!filmJobs.has(src)) filmJobs.set(src, SiteNet.behind(src, (signal) => { const from = SiteNet.film(src); return fetch(from, { signal, priority: 'low' }).then((r) => (r.ok ? r.blob() : null)).then((blob) => ({ blob, from })); }).then(({ blob, from }) => { if (blob) { filmUrls.set(src, URL.createObjectURL(blob)); filmFrom.set(src, from); } }).catch(() => {}).finally(() => filmJobs.delete(src)));
     return filmJobs.get(src);
+  };
+  /* A quality chosen by hand (the settings): the films held in another one are let go and fetched again in this one. A film
+     in use now is left alone until it is over. */
+  const renewFilms = async () => {
+    await Promise.all(filmJobs.values());
+    const opening = flights && flights.opening && flights.opening.file; /* plays once, and may be about to */
+    const list = [...filmUrls.keys()].filter((src) => src !== opening && filmFrom.has(src) && filmFrom.get(src) !== SiteNet.film(src));
+    for (const src of list) {
+      if (filmFrom.get(src) === SiteNet.film(src)) continue;
+      while (busy || flightLoading || !flightVideo.paused || !flightBox.hidden) await wait(200);
+      if (flightVideo.dataset.src === src) { flightVideo.removeAttribute('src'); flightVideo.load(); delete flightVideo.dataset.src; }
+      URL.revokeObjectURL(filmUrls.get(src));
+      filmUrls.delete(src);
+      filmFrom.delete(src);
+    }
+    switchVideos.forEach((el, src) => { if (el.from !== SiteNet.film(src) && el.paused && el.style.visibility === 'hidden') { el.remove(); el.removeAttribute('src'); el.load(); switchVideos.delete(src); switchVideo(src); } });
+    await keepFilms(list);
+    if (mode === 'building' && hoverLevel === null) preloadFlight(0);
   };
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
   /* A flight is ready once the whole of it can play through without waiting (they are 2 to 3 MB). */
@@ -604,6 +624,30 @@
   const tellHouse = (k) => { window.SiteHouseProgress = k; window.dispatchEvent(new CustomEvent('site-house-load')); };
   let houseTries = 0;
   let houseJob = null;
+  const HOUSE_LIGHT = { src: 'splat/orbit-light.sog', bytes: 5019069 };
+  const HOUSE_FULL = { src: 'splat/orbit.sog', bytes: 9187973 };
+  let houseFrom = null;
+  /* How many pixels the house is drawn with. Only a quality chosen by hand makes it fewer: a slow line says nothing about
+     the device, and a slow device is seen to while the house turns (splat-orbit.js adapt). */
+  const housePixels = () => (SiteNet.choice !== 'auto' && SiteNet.slow
+    ? { 480: 854 * 480, 720: 1280 * 720 }[SiteNet.level]
+    : window.SiteTouch && SiteTouch.small ? 3.0e6 : 1920 * 1080);
+  /* The house's full copy in place of the light one: when 1080 is chosen, or the line turns out to be fast after all. */
+  let sharpJob = null;
+  const sharpenHouse = () => {
+    if (sharpJob || !splat || houseFrom !== HOUSE_LIGHT || SiteNet.level !== '1080') return;
+    sharpJob = (async () => {
+      const mine = splat;
+      const data = await SiteNet.behind(HOUSE_FULL.src, (signal) => fetch(HOUSE_FULL.src, { signal, priority: 'low' }).then((r) => { if (!r.ok) throw new Error(`${HOUSE_FULL.src} ${r.status}`); return r.arrayBuffer(); }));
+      while (splat === mine && (busy || drag || mode !== 'building')) await wait(200);
+      if (splat === mine && SiteNet.level === '1080' && await mine.replace(data)) houseFrom = HOUSE_FULL;
+    })().catch((error) => console.warn('[house] the full copy did not come, the light one stays:', error)).finally(() => { sharpJob = null; });
+  };
+  window.addEventListener('site-quality', (event) => {
+    if (splat) splat.setMaxPixels(housePixels());
+    sharpenHouse();
+    if (event.detail.by === 'hand') renewFilms();
+  });
   const houseFiles = () => {
     if (houseJob) return houseJob;
     const twice = async (get) => {
@@ -613,8 +657,9 @@
     };
     const answer = async (src) => { const res = await fetch(src, { priority: 'low' }); if (!res.ok) throw new Error(`${src} ${res.status}`); return res; };
     /* the house itself, told as it comes in; on a slow line the copy without its shifting reflections (5 MB, not 9) */
-    const splat = SiteNet.slow ? { src: 'splat/orbit-light.sog', bytes: 5019069 } : { src: 'splat/orbit.sog', bytes: 9187973 };
     const house = async () => {
+      const splat = SiteNet.slow ? HOUSE_LIGHT : HOUSE_FULL;
+      houseFrom = splat;
       const res = await answer(splat.src);
       const reader = res.body.getReader();
       const pieces = [];
@@ -633,7 +678,7 @@
       /* .js, not .mjs: a small local server may not know .mjs and send it as a plain file, which a browser refuses to run as
          a module (2026-12-22, owner's laptop: the house never came). A module that failed is asked for under a new address. */
       twice((n) => import(`./splat/vendor/playcanvas-2.25.0.min.js${houseTries + n ? `?again=${houseTries}${n}` : ''}`)),
-      import('./splat/splat-orbit.js?v=20261222a'),
+      import('./splat/splat-orbit.js?v=20261224c'),
       twice(async () => (await answer('splat/orbit-camera.json')).json()),
       twice(house),
     ]);
@@ -1000,7 +1045,8 @@
       el.addEventListener('canplaythrough', () => done(true), { once: true });
       el.addEventListener('error', () => done(false), { once: true });
     });
-    el.src = SiteNet.film(src);
+    el.from = SiteNet.film(src);
+    el.src = el.from;
     flightBox.append(el);
     SiteWait.film(el);
     switchVideos.set(src, el);
@@ -2625,27 +2671,40 @@
      moments the rest of it would take longer than OPENING_WAIT, it is left for its light copy (SiteNet). */
   const OPENING_WAIT = 8000;
   const OPENING_LOOK = 1200;
+  /* the 720 copy is taken only if it is in within this long, else the 480 one */
+  const OPENING_WAIT_720 = 5000;
   const fetchOpening = async (url, onBytes) => {
-    const light = SiteNet.lightOf(url);
-    if (!light) return fetchWhole(url, onBytes);
-    if (SiteNet.slow) return fetchWhole(light, onBytes);
-    const cut = new AbortController();
-    let first = null;
-    let judged = false;
-    try {
-      return await fetchWhole(url, (got, total) => {
-        const now = performance.now();
-        if (!first) first = { now, got };
-        else if (!judged && total && now - first.now > OPENING_LOOK) {
-          judged = true;
-          const perMs = (got - first.got) / (now - first.now);
-          if ((total - got) / perMs > OPENING_WAIT) { SiteNet.judge((perMs * 8) / 1000); SiteNet.slow = true; cut.abort(); return; }
-        }
-        onBytes(got, total);
-      }, cut.signal);
-    } catch (error) {
-      if (!cut.signal.aborted) throw error;
-      return fetchWhole(light, onBytes);
+    const [light, middle] = SiteNet.copies(url);
+    for (;;) {
+      const from = SiteNet.film(url);
+      const cut = new AbortController();
+      let first = null;
+      let judged = from !== url || light === url || SiteNet.choice !== 'auto';
+      /* another quality chosen on the loading page meanwhile */
+      const again = () => { if (SiteNet.choice !== 'auto' && SiteNet.film(url) !== from) cut.abort(); };
+      window.addEventListener('site-quality', again);
+      try {
+        const got = await fetchWhole(from, (have, total) => {
+          const now = performance.now();
+          if (!first) first = { now, have };
+          else if (!judged && total && now - first.now > OPENING_LOOK) {
+            judged = true;
+            const perMs = (have - first.have) / (now - first.now);
+            if ((total - have) / perMs > OPENING_WAIT) {
+              /* under the rate the full film needs, so never judged as a fast line */
+              const small = middle !== light && (total * 0.42) / perMs < OPENING_WAIT_720;
+              SiteNet.judge(Math.min((perMs * 8) / 1000, small ? 6.9 : 2.4));
+              cut.abort();
+              return;
+            }
+          }
+          onBytes(have, total);
+        }, cut.signal);
+        filmFrom.set(url, from);
+        return got;
+      } catch (error) {
+        if (!cut.signal.aborted) throw error;
+      } finally { window.removeEventListener('site-quality', again); }
     }
   };
   const fetchWhole = async (url, onBytes, signal) => {
@@ -2795,7 +2854,7 @@
             splatUrl: 'splat/orbit.sog',
             splatData,
             clip: () => stageBox(),
-            maxPixels: small ? 3.0e6 : 1920 * 1080,
+            maxPixels: housePixels(),
             motionScale: small ? 0.7 : 1,
             minScale: small ? 0.35 : 0.5,
             adaptive: true,
@@ -2824,6 +2883,7 @@
             await wait(100);
           }
           splat = made;
+          splat.setMaxPixels(housePixels());
           if (houseResting) splat.suspend();
           await holdAt(tallRestOn ? tallRestTime() : restTime());
           resumeAt = performance.now() + RESUME_MS;
@@ -2831,6 +2891,7 @@
           window.SiteOrbitLive = true;
           tellHouse(1);
           window.dispatchEvent(new CustomEvent('site-orbit-live'));
+          sharpenHouse();
         } catch (error) {
           console.warn('[house] the 3D house could not be shown, the still picture instead:', error);
           tellHouse(null);

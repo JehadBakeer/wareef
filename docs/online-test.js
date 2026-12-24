@@ -23,6 +23,9 @@ const began = Date.now(); const say = (m) => console.error(((Date.now() - began)
       const p = d.params;
       if (d.method === 'Network.requestWillBeSent') { if (t0 === null) t0 = p.timestamp; reqs.set(p.requestId, { url: p.request.url, from: p.timestamp - t0 }); }
       if (d.method === 'Network.loadingFinished') { const r = reqs.get(p.requestId); if (r) { r.to = p.timestamp - t0; r.bytes = p.encodedDataLength; } }
+      if (d.method === 'Network.responseReceived') { const r = reqs.get(p.requestId); if (r) { r.first = p.timestamp - t0; r.protocol = p.response.protocol; } }
+      if (d.method === 'Network.dataReceived') { const r = reqs.get(p.requestId); if (r) r.got = (r.got || 0) + p.dataLength; }
+      if (d.method === 'Network.loadingFailed') { const r = reqs.get(p.requestId); if (r) { r.cut = p.timestamp - t0; } }
       if (d.method === 'Runtime.exceptionThrown') errors.push(p.exceptionDetails.exception ? String(p.exceptionDetails.exception.description).slice(0, 200) : p.exceptionDetails.text);
     };
     const send = (method, params = {}) => new Promise((r, j) => { id += 1; jobs.set(id, [r, j]); ws.send(JSON.stringify({ id, method, params })); });
@@ -31,12 +34,19 @@ const began = Date.now(); const say = (m) => console.error(((Date.now() - began)
     await send('Network.enable'); await send('Runtime.enable'); await send('Page.enable');
     if (dev === 'phone') { await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844 }); await send('Emulation.setTouchEmulationEnabled', { enabled: true }); }
     // the pick, straight from the running site, each time it changes
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.PICKS=[];addEventListener('DOMContentLoaded',()=>{let was='';setInterval(()=>{if(!window.SiteNet)return;const now=SiteNet.choice+'/'+SiteNet.level;if(now!==was){was=now;PICKS.push({ms:Math.round(performance.now()),choice:SiteNet.choice,level:SiteNet.level,mbps:SiteNet.mbps&&+SiteNet.mbps.toFixed(2)});}},50);});` });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `${process.env.QUALITY ? `localStorage.setItem('site-res','${process.env.QUALITY}');` : ''}window.PICKS=[];addEventListener('DOMContentLoaded',()=>{let was='';setInterval(()=>{if(!window.SiteNet)return;const now=SiteNet.choice+'/'+SiteNet.level;if(now!==was){was=now;PICKS.push({ms:Math.round(performance.now()),choice:SiteNet.choice,level:SiteNet.level,mbps:SiteNet.mbps&&+SiteNet.mbps.toFixed(2)});}},50);});` });
     await send('Page.navigate', { url }); say('opened');
     const pick = () => run(`({choice:SiteNet.choice,level:SiteNet.level,mbpsTheSiteMeasured:SiteNet.mbps&&+SiteNet.mbps.toFixed(2)})`);
     out.startButton = await until(`window.SiteTimes&&SiteTimes.view!==null`, 180);
     out.startReadyMs = await run('SiteTimes.view'); out.pickAtStart = await pick();
-    say('start ready ' + JSON.stringify(out.pickAtStart)); await wait(500);
+    say('start ready ' + JSON.stringify(out.pickAtStart));
+    if (process.env.START) {
+      out.picks = await run('PICKS');
+      out.files = [...reqs.values()].filter((r) => (r.got || r.bytes || 0) > 2e4 || r.cut).map((r) => `asked ${r.from.toFixed(1)} first ${r.first ? r.first.toFixed(1) : '-'} ${r.cut ? 'CUT ' + r.cut.toFixed(1) : 'in ' + (r.to ? r.to.toFixed(1) : '-')} ${((r.got || 0) / 1e6).toFixed(2)}MB ${r.protocol} ${r.url.replace(/^https?:\/\/[^/]+\//, '').split('?')[0]}`);
+      await send('Browser.close').catch(() => {}); console.log(JSON.stringify(out, null, 1)); child.kill(); await wait(1500);
+      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log('left behind: ' + dir); }
+      process.exit();
+    } await wait(500);
     await run(`window.T0=performance.now();addEventListener('site-orbit-live',()=>{window.HOUSE=Math.round(performance.now()-T0)});document.querySelector('.wx-load-play').click()`);
     await wait(1500); await run(`(document.querySelector('[data-el=introSkip]')||{click(){}}).click()`);
     await until(`!SiteGuideHooks.busy&&SiteGuideHooks.mode==='building'`, 60); await wait(1500);

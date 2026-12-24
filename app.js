@@ -840,7 +840,19 @@
      browser as one animation, which moves it on every screen frame by itself, kept on the film's own clock. */
   let slide = null;
   const endSlide = () => { if (slide) { slide.cancel(); slide = null; } };
-  const slideFlight = (a, b, frames, fps, rate) => {
+  /* The white frame round a landed film: the plan's card, or, where a large film ends short of the card (a squarer window
+     than the film), the film's own edge; the card then opens from there over the plan's picture (drawPlan). */
+  const filmFrame = (src, at) => {
+    const c = planView.box;
+    if (!bigItem(src)) return c;
+    const quarter = Math.abs(Math.sin(at.rot || 0)) > 0.5;
+    const w = quarter ? at.h : at.w;
+    const h = quarter ? at.w : at.h;
+    const x = Math.max(c.x, at.x + at.w / 2 - w / 2);
+    const y = Math.max(c.y, at.y + at.h / 2 - h / 2);
+    return { x, y, w: Math.min(c.x + c.w, at.x + at.w / 2 + w / 2) - x, h: Math.min(c.y + c.h, at.y + at.h / 2 + h / 2) - y, r: c.r };
+  };
+  const slideFlight = (a, b, frames, fps, rate, toPlan) => {
     const tall = isTall(flightVideo.dataset.src);
     const w = tall ? flights.tall.width : flights.width || 1600;
     const h = tall ? flights.tall.height : flights.height || 900;
@@ -854,11 +866,12 @@
     next.playbackRate = rate;
     if (slide) { next.startTime = slide.startTime; slide.cancel(); }
     slide = next;
-    /* A large upright film is cut to the plan's card as it slides, so its own edges never show. */
-    if (tall && bigItem(flightVideo.dataset.src) && planView && planView.box) {
+    /* Going in, the white frame closes in on the film as it slides, and nothing is laid beside the film (2026-12-24, owner:
+       "u just enclose it with the white"); a large upright film is let out of it the same way. */
+    if (planView && planView.box && (toPlan || (tall && bigItem(flightVideo.dataset.src)))) {
       const box = stageBox();
-      const c = planView.box;
-      const toCard = b.w < a.w;
+      const toCard = toPlan;
+      const c = filmFrame(flightVideo.dataset.src, toPlan ? b : a);
       const cuts = [];
       for (let i = 0; i <= n; i += 1) {
         const k = toCard ? smoother(i / n) : 1 - smoother(i / n);
@@ -882,10 +895,6 @@
   /* Plays a flight: its picture slides from where the orbit sits on the screen to where the plan does (or back), as the
      camera flies, placed for each frame as that frame goes up (so the slide and the picture never drift apart). It is
      shown only from its first frame on, and onFirst runs then, so the hand-over never shows a gap or a black frame. */
-  const sandBeside = (b, k = 0) => {
-    const c = `rgba(202, 169, 124, ${k})`;
-    flightBox.style.background = b && k > 0 ? `linear-gradient(${c}, ${c}) ${b.x}px ${b.y}px / ${b.w}px ${b.h}px no-repeat` : '';
-  };
   let flightToken = 0;
   let flightCut = 0; // the flight Next asked to end at once
   let flightByHand = null; // a film turned frame by frame: { at, since }
@@ -942,7 +951,7 @@
       const a = from();
       const b = to();
       const key = [a, b].map((q) => [q.x, q.y, q.w, q.h, (q.rot || 0) * 100].map(Math.round).join()).join();
-      if (key !== slideKey) { slideKey = key; slideFlight(a, b, moveFrames, fps, rate); }
+      if (key !== slideKey) { slideKey = key; slideFlight(a, b, moveFrames, fps, rate, !!toPlan); }
       /* On the film's clock: set exactly while the slide has hardly begun, then left alone unless the film stalls. */
       const shownAt = Math.abs((meta.expectedDisplayTime || 0) - now) < 100 ? meta.expectedDisplayTime : now;
       const startTime = shownAt - (meta.mediaTime * 1000) / rate;
@@ -952,9 +961,6 @@
       window.SiteFlight = { toPlan: !!toPlan, t };
       if (onNear && t > 0.97) { onNear(); onNear = null; }
       if (fill) setPlanFill(null, toPlan ? clamp((t - 0.6) / 0.4, 0, 1) : clamp(1 - t / 0.4, 0, 1));
-      /* Beside the ground floor's films, their own sand (measured at their edges), so the plan's box is full as they land
-         on it whatever its shape (2026-12-22, owner: the plan is to "fit the whole ui box"). */
-      sandBeside(bigItem(src) && planView && planView.box, toPlan ? clamp((t - 0.7) / 0.2, 0, 1) : clamp(1 - t / 0.2, 0, 1));
       if (first) {
         first = false;
         waited();
@@ -1028,7 +1034,7 @@
   /* The upright films run 1.5 times as long (owner 12-22: "make the move slower"). */
   const peekSeconds = (src) => (isTall(src) ? 0.9 : 0.6);
   const flightRunning = () => !flightVideo.paused;
-  const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; sandBeside(null); flightVideo.pause(); flightVideo.onended = null; };
+  const hideFlight = () => { endSlide(); holdQuiet(false); flightToken += 1; flightBox.hidden = true; flightBox.style.opacity = ''; flightVideo.pause(); flightVideo.onended = null; };
 
   /* The floor switches play from video elements of their own, one per film, loaded once and kept on their first frame
      (2026-12-07, owner: "it still freezes then shows the destination"): they used to borrow the flights' video, so every
@@ -1209,7 +1215,7 @@
         },
       });
       if (ok) {
-        entered = { level, k: near.item, inCard: tallIn && !!near.item.big };
+        entered = { level, k: near.item, land: planView && planView.box ? filmFrame(flightVideo.dataset.src, tallIn ? tallPlanPlace() : framed(planPlace(), near.item.big && near.item.planFrame)) : null };
         /* The film's last frame melts into the plan picture (they differ in light and colour: a straight cut blinked,
            2026-12-22), as a floor switch's does. */
         view.style.opacity = '0';
@@ -1574,11 +1580,11 @@
     pen.clearRect(0, 0, view.width, view.height);
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (planView && planView.box) {
-      /* Inside the card: clipped to its rounded box, eased from the whole stage as the plan settles into it. */
-      const t = entered && entered.inCard ? 1 : smoother(clamp(planView.mix == null ? 1 : planView.mix, 0, 1));
-      const full = { x: 0, y: 0, w: stageBox().width, h: stageBox().height };
-      const b = mix(full, planView.box, t);
-      const r = (planView.box.r || 0) * t;
+      /* Inside the card: clipped to its rounded box, eased from the film's frame (or the whole stage) as the plan settles. */
+      const t = smoother(clamp(planView.mix == null ? 1 : planView.mix, 0, 1));
+      const land = entered && entered.land; // come in by a film: its frame is there already
+      const b = mix(land || { x: 0, y: 0, w: stageBox().width, h: stageBox().height }, planView.box, t);
+      const r = (planView.box.r || 0) * (land ? 1 : t);
       pen.save();
       pen.beginPath();
       if (pen.roundRect) pen.roundRect(b.x, b.y, b.w, b.h, r); else pen.rect(b.x, b.y, b.w, b.h);

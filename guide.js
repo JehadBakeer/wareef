@@ -156,6 +156,7 @@
     if (!voices.has(file)) {
       const a = new Audio(); /* its source is the whole downloaded copy, set by fetchWhole/ready below */
       a.preload = 'auto';
+      onlyHim(a);
       voices.set(file, a);
     }
     return voices.get(file);
@@ -236,18 +237,40 @@
      later lines without a tap; it never plays two at once. */
   const TOUCH_VOICE = !!(window.SiteTouch && SiteTouch.touch);
   const player = TOUCH_VOICE ? Object.assign(new Audio(), { preload: 'auto' }) : null;
+  /* Nothing of the voice plays before Start, and nothing but what the guide is saying (2026-12-24, owner: "the voice
+     randomly started when im in the landing page"). The first tap anywhere on the loading page used to start a recording
+     (muted) and leave it in the player, where a headset's or the phone's own play button could set it off. Now the player
+     is started by the press on Start, with a moment of silence. */
+  const silence = () => {
+    const n = 800; /* 0.1 s, 8 bit, 8 kHz */
+    const wav = new Uint8Array(44 + n).fill(128);
+    const v = new DataView(wav.buffer);
+    [...'RIFF    WAVEfmt '].forEach((ch, i) => { wav[i] = ch.charCodeAt(0); });
+    [...'data'].forEach((ch, i) => { wav[36 + i] = ch.charCodeAt(0); });
+    v.setUint32(4, 36 + n, true);
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true);
+    v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true);
+    v.setUint16(34, 8, true);
+    v.setUint32(40, n, true);
+    return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+  };
+  const onlyHim = (a) => a.addEventListener('play', () => { if (speaking !== a && a.dataset.file !== 'silence') a.pause(); });
   if (player) {
-    const unlock = () => {
-      ['pointerdown', 'touchend', 'click'].forEach((type) => document.removeEventListener(type, unlock, true));
+    onlyHim(player);
+    /* sent by ui.js within the press itself */
+    window.addEventListener('site-start', () => {
       if (player.dataset.file) return;
-      player.muted = true;
-      player.src = VOICE + '02_orbit.mp3';
-      const p = player.play();
-      const after = () => { if (!player.dataset.file) player.pause(); player.muted = false; };
-      if (p && p.then) p.then(after, after); else after();
-    };
-    ['pointerdown', 'touchend', 'click'].forEach((type) => document.addEventListener(type, unlock, true));
+      player.dataset.file = 'silence';
+      player.src = silence();
+      player.play().catch(() => {});
+    }, { once: true });
   }
+  /* The page put away (another tab, the phone locked): he waits, as the music does, and say() goes on when it is back. */
+  document.addEventListener('visibilitychange', () => { if (document.hidden && speaking) speaking.pause(); });
   const voiceFor = (file) => {
     const a = voiceOf(file);
     if (!player || a instanceof FakeVoice) return a;
@@ -328,7 +351,7 @@
         alive(token);
         if (cut && cut()) break;
         const now = performance.now();
-        if (paused) { if (!a.paused) a.pause(); last = now; await frame(); continue; }
+        if (paused || document.hidden) { if (!a.paused) a.pause(); last = now; await frame(); continue; }
         if (a.paused && !a.ended) {
           await (still() ? SiteWait.on(a.play()) : a.play()).catch(() => {});
           last = performance.now();

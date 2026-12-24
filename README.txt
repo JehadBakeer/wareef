@@ -80,7 +80,7 @@ normally, live; same with the fog for the rooms and the highlights for the node 
                drag's speed), back plays orbit-reverse.mp4; at a change of direction the other film is put on the same frame
                and swapped in. No seeking while turning. After letting go it coasts down, waits 4 s, picks up over 2 s.
                Top speed 6x (measured here: the film keeps time to 4x, 5.9 of 6x, falls behind past that).
-  Live 3D      live3d.js loads the live site's own model (models\house.glb, env.glb, model.json) with Three.js r147, and a
+  Live 3D      live3d.js loads the live site's own model (models\house-light.glb, env-light.glb: its shapes alone, docs\slim-models.py; model.json) with Three.js r147, and a
                camera lined up with the film frame on screen (worst 2.9 px off). From it, as the live site draws them:
                  the lit floor (gold glow, brighter glass, gold band; brightness matched to the old filmed glow),
                  the floor under the pointer (a raycast at the live hit boxes) and the tip's anchor,
@@ -311,6 +311,7 @@ smoothness\: "before orbit keyframes", "before room card pop", "before freeze fi
   Moves       2026-12-19 owner: the photoreal clips are removed again ("remove the photo real transitions keep the panoramas");
               the six moves are the earlier filmed ones. walkthrough.js still knows how to play a flat 2:1 photoreal clip
               (flatCrop, tour.json clip crop/pano) if one is added later.
+  (2026-12-23: the films between rooms are gone, every move is a fade; moves/ is only in git, up to 88bd854.)
   Folders     shots/, shots/phone/, moves/, moves/phone/, pictures/ and photos/ each hold 0-ground, 1-first, 2-roof
               (a move goes in the floor it leaves from).
   Removed     unused: 7 moves with no way any more (hall->courtyard, hall->living, living->courtyard, majlis->courtyard,

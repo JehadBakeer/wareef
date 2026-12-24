@@ -531,12 +531,19 @@
   const filmJobs = new Map();
   const keepFilm = (src) => {
     if (!src || filmUrls.has(src)) return Promise.resolve();
-    if (!filmJobs.has(src)) filmJobs.set(src, fetch(SiteNet.film(src)).then((r) => (r.ok ? r.blob() : null)).then((blob) => { if (blob) filmUrls.set(src, URL.createObjectURL(blob)); }).catch(() => {}).finally(() => filmJobs.delete(src)));
+    if (!filmJobs.has(src)) filmJobs.set(src, SiteNet.behind(src, (signal) => fetch(SiteNet.film(src), { signal, priority: 'low' }).then((r) => (r.ok ? r.blob() : null))).then((blob) => { if (blob) filmUrls.set(src, URL.createObjectURL(blob)); }).catch(() => {}).finally(() => filmJobs.delete(src)));
     return filmJobs.get(src);
   };
   const keepFilms = async (list) => { for (const src of list) { await keepFilm(src); await frame(); } };
   /* A flight is ready once the whole of it can play through without waiting (they are 2 to 3 MB). */
   let flightLoading = null;
+  /* The opening film plays once: its copy (up to 9 MB) is let go when the player takes the next film. */
+  const letOpeningGo = (src) => {
+    const file = flights && flights.opening && flights.opening.file;
+    if (!openingOver || !file || src === file || !filmUrls.has(file)) return;
+    URL.revokeObjectURL(filmUrls.get(file));
+    filmUrls.delete(file);
+  };
   SiteWait.film(flightVideo);
   const loadFlight = (src) => {
     const b = flightVideo.buffered;
@@ -560,7 +567,7 @@
          fetched, and then was played and cut off, which skipped the move into the floor (2026-12-22, owner's iPhone). */
       const ok = () => { if (placed && flightVideo.readyState >= 3) over(true); };
       const bad = () => { if (!placed) return; if ((tries += 1) > 2) over(false); else put(tries > 1); };
-      const put = (direct) => { placed = true; flightVideo.dataset.src = src; flightVideo.src = (!direct && filmUrls.get(src)) || SiteNet.film(src); flightVideo.load(); };
+      const put = (direct) => { placed = true; flightVideo.dataset.src = src; flightVideo.src = (!direct && filmUrls.get(src)) || SiteNet.film(src); flightVideo.load(); letOpeningGo(src); };
       let dropped = false;
       drop = () => { dropped = true; over(false); };
       flightVideo.addEventListener('canplaythrough', ok);
@@ -570,6 +577,7 @@
       if (filmJobs.has(src)) filmJobs.get(src).then(() => { if (!dropped) put(); }); else put();
     });
     flightLoading = { src, promise, drop };
+    if (!filmUrls.has(src)) SiteNet.now(src, promise);
     return promise;
   };
   /* The floor's film put in the player before the click (owner 12-22: "it pauses before moving"): at once on a finger's
@@ -603,7 +611,7 @@
         try { return await get(n); } catch (error) { if (n) throw error; await wait(1500); }
       }
     };
-    const answer = async (src) => { const res = await fetch(src); if (!res.ok) throw new Error(`${src} ${res.status}`); return res; };
+    const answer = async (src) => { const res = await fetch(src, { priority: 'low' }); if (!res.ok) throw new Error(`${src} ${res.status}`); return res; };
     /* the house itself, told as it comes in; on a slow line the copy without its shifting reflections (5 MB, not 9) */
     const splat = SiteNet.slow ? { src: 'splat/orbit-light.sog', bytes: 5019069 } : { src: 'splat/orbit.sog', bytes: 9187973 };
     const house = async () => {
@@ -612,6 +620,7 @@
       const pieces = [];
       let got = 0;
       for (;;) {
+        await SiteNet.clear(); /* a room or a film the visitor waits for goes first */
         const { done, value } = await reader.read();
         if (done) break;
         pieces.push(value);
@@ -632,10 +641,10 @@
     return houseJob;
   };
   /* What the other films wait for: the house in, or not coming, or a line so slow that they should not wait longer. */
-  const afterHouse = () => Promise.race([houseFiles().catch(() => {}), wait(60000)]);
+  const afterHouse = () => Promise.race([fetchFloors()[0].then(houseFiles).catch(() => {}), wait(60000)]);
   const started = new Promise((done) => { if (window.SiteStarted) done(); else window.addEventListener('site-start', done, { once: true }); });
-  /* The first floor's film, then the house: fetched once the first view is in, while the landing page is read. The other
-     films from Start on. */
+  /* The first floor's film, then the house, then the other films, all from Start on (2026-12-23: nothing of them is
+     downloaded for someone who never presses it); they come in while the opening plays. */
   let floorFetch = null;
   const fetchFloors = () => {
     if (floorFetch) return floorFetch;
@@ -1975,7 +1984,7 @@
     stripList = list;
     strip.replaceChildren(...list.map((item, i) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', title: 'See this view' });
-      button.append(Object.assign(document.createElement('img'), { src: item.file, alt: '' }));
+      button.append(Object.assign(document.createElement('img'), { loading: 'lazy', src: item.file, alt: '' })); /* lazy: the new interface hides this strip, and its pictures were all fetched on every arrival, beside the rooms (2026-12-23) */
       button.addEventListener('click', () => (showing === i ? closeStill() : openStill(i)));
       button.addEventListener('pointerdown', (event) => event.stopPropagation());
       return button;
@@ -2333,15 +2342,26 @@
   $('nav-orbit').addEventListener('click', goToOrbit);
   $('start-walk').addEventListener('click', () => { if (tour) enterTour(tour.start); });
 
+  /* The floors' films this screen plays (2026-12-23, owner: "do not load the films that are needed on desktop on the phone
+     version"): an upright phone has its own upright films, so the wide ones are left out there. */
+  const filmsHere = () => [...new Set(Object.values((flights && flights.levels) || {}).flat()
+    .flatMap((item) => [inFilm(item), outFilm(item), useTall() && item.outTall ? item.outFastTall : item.outFast]).filter(Boolean))];
   /* The films, plans and memory work the new interface starts once the visitor is in front of the house. */
   let restKept = false;
+  /* A phone turned and left that way: the films for the way it is held now (those already here are not fetched again). */
+  let turnTimer = 0;
+  addEventListener('resize', () => {
+    if (!restKept || !(window.SiteTouch && SiteTouch.small)) return;
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => keepFilms(filmsHere()), 1500);
+  });
   const keepRest = () => {
     if (restKept || fromFile || !flights) return;
     restKept = true;
     /* The floor switches are not fetched here as well (PERFORMANCE PHASE 01: they were downloaded twice); their own
        players (readySwitches) load them once. */
     afterHouse()
-      .then(() => { readySwitches(); return keepFilms([...Object.values(flights.levels || {}).flat().flatMap((item) => [item.in, item.out, item.outFast])]); })
+      .then(() => { readySwitches(); return keepFilms(filmsHere()); })
       .then(() => (window.Walkthrough && Walkthrough.keepAll ? Walkthrough.keepAll() : null))
       .catch(() => {});
   };
@@ -2661,17 +2681,12 @@
       placeHouse();
       wasTall = tallScreen();
       /* PERFORMANCE PHASE 01 (owner 12-19, "Follow the new brief": Start waits only for what the first view needs): the
-         start screen's bar is the opening film (first third) then the 3D model the floor lights need. */
+         start screen's bar is the opening film, then the house's pictures (2026-12-23: no longer the 3D model). */
       /* What is coming in now, in words on the loading page (ui.js TEXT) */
       const tellStage = (stage) => { window.SiteLoadStage = stage; window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress })); };
-      const tellModel = (got, total) => {
-        if (!total) return;
-        window.SiteLoadProgress = Math.min(0.99, 0.3 + 0.7 * Math.min(1, got / total));
-        window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress }));
-      };
       const tellOpening = (got, total) => {
         if (!total) return;
-        window.SiteLoadProgress = Math.max(window.SiteLoadProgress || 0, Math.min(1, got / total) * 0.3); /* never back, if the light copy takes over */
+        window.SiteLoadProgress = Math.max(window.SiteLoadProgress || 0, Math.min(1, got / total) * 0.95); /* never back, if the light copy takes over */
         window.dispatchEvent(new CustomEvent('site-load', { detail: window.SiteLoadProgress }));
       };
       /* Phones on a slow connection (2026-12-15, owner: "reduce the loading time so that i can test it on a phone with a
@@ -2692,16 +2707,19 @@
       }
       /* The house's own pictures are part of the first view: Start waits for the whole of them. */
       const stills = Promise.all([pictureIn(houseStill, window.SiteTouch && SiteTouch.small ? 'ui/house-phone.jpg' : 'ui/house.jpg'), tallScreen() ? loadTallRest() : null]);
-      tellStage('loadModel');
-      const model = (window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
+      tellStage('loadStill');
+      window.SiteFirstView = stills;
+      /* The model for the floor lights: small, and asked for once Start can be pressed. */
+      const viewUp = new Promise((done) => { if (window.SiteViewUp) done(); else window.addEventListener('site-view', done, { once: true }); });
+      const model = viewUp.then(() => window.Live3DReady || Promise.resolve(window.Live3D || null)).then((got) => {
         live = got;
         if (!live) return;
         view.after(live.bandCanvas);
         view.after(live.canvas);
-        return live.load(tellModel).then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
+        return live.load().then(() => { liveOk = live.ok(); }).catch(() => { liveOk = false; });
       }).catch(() => { liveOk = false; });
       /* The floors' outlines ready on their own, for the floor lights at the rest view (not tied to the orbit film). */
-      window.SiteLiveReady = model.then(async () => { if (liveOk) { tellStage('loadFloors'); await live.prepare(); } }).catch(() => { liveOk = false; }).then(() => { tellStage('loadStill'); return stills; });
+      window.SiteLiveReady = model.then(async () => { if (liveOk) await live.prepare(); }).catch(() => { liveOk = false; }).then(() => stills);
       /* The floor tip laid out once with each floor's words, unseen: its first layout (the fonts' letters) took a second on
          this laptop, stopping the film the first time a floor was pointed at. */
       tip.style.visibility = 'hidden';
@@ -2741,9 +2759,8 @@
       $('loading').hidden = true;
       window.SiteReady = true;
       window.dispatchEvent(new CustomEvent('site-ready'));
-      plans.floors.forEach(planImage);
-      /* The 3D house (9 MB): fetched after the first floor's film (houseFiles), put together from Start on. */
-      window.SiteLiveReady.then(() => fetchFloors()[0]).then(houseFiles).catch(() => {});
+      /* The plans: the ground floor's at Start, the others once the house is in. */
+      started.then(() => planImage(plans.floors.find((f) => f.level === 0))).then(afterHouse).then(() => plans.floors.forEach(planImage));
       const startHouse = async () => {
         let made = null;
         let drawn = false;

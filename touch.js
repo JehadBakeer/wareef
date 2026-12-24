@@ -79,7 +79,58 @@ window.SiteNet = (() => {
       if (news) measure();
     }).observe({ type: 'resource', buffered: true });
   } catch (error) { /* no measuring here: the opening film's own check still stands */ }
+  /* What the visitor asked for goes before what is only fetched ahead (2026-12-23). now(url, promise): a file wanted on
+     screen, coming in; meanwhile the files fetched ahead (behind) are stopped and asked for again after it, and long
+     downloads wait at clear(). A file fetched ahead that turns out to be wanted now is simply carried on (claimed). */
+  const wanted = new Set();
+  const ahead = new Map();
+  let calm = null;
+  let calmed = null;
+  net.clear = () => calm || Promise.resolve();
+  net.now = (url, promise) => {
+    const mine = {};
+    wanted.add(mine);
+    if (!calm) calm = new Promise((done) => { calmed = done; });
+    const job = ahead.get(url);
+    if (job) { job.claimed = true; job.go(); }
+    ahead.forEach((other) => { if (!other.claimed && other.cut) other.cut.abort(); });
+    const over = () => {
+      wanted.delete(mine);
+      if (wanted.size || !calm) return;
+      calm = null;
+      calmed();
+    };
+    promise.then(over, over);
+    return promise;
+  };
+  /* get(signal) fetches the file, at a low priority of its own choosing. */
+  net.behind = async (url, get) => {
+    const job = { claimed: false, cut: null, go: null };
+    const claimed = new Promise((done) => { job.go = done; });
+    ahead.set(url, job);
+    try {
+      for (;;) {
+        if (!job.claimed) await Promise.race([net.clear(), claimed]);
+        job.cut = new AbortController();
+        try { return await get(job.cut.signal); } catch (error) { if (!job.cut.signal.aborted) throw error; }
+      }
+    } finally { ahead.delete(url); }
+  };
   return net;
+})();
+/* How long the visitor waits, in ms (2026-12-23), for checking the site: read SiteTimes in the browser's console. Nothing
+   is sent anywhere. view = the page opened -> Start can be pressed; rest = Start -> the house at rest; house = Start -> the
+   house can be turned; rooms = each room chosen -> its panorama on screen. */
+window.SiteTimes = (() => {
+  const times = { view: null, rest: null, house: null, rooms: [] };
+  let start = 0;
+  const since = (t) => Math.round(performance.now() - t);
+  addEventListener('site-view', () => { times.view = since(0); });
+  addEventListener('site-start', () => { start = performance.now(); });
+  addEventListener('site-rest', () => { if (times.rest === null) times.rest = since(start); });
+  addEventListener('site-orbit-live', () => { if (times.house === null) times.house = since(start); });
+  Object.defineProperty(times, 'room', { value: (room, from) => { times.rooms.push({ room, ms: since(from) }); if (times.rooms.length > 50) times.rooms.shift(); } });
+  return times;
 })();
 /* Phones and tablets (2026-12-13, owner: "i want to make a phone version of the site", "make sure it works for ios and
    android with tablets and ipads"). One site for every screen: on a touch screen this file

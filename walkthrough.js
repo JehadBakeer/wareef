@@ -95,11 +95,14 @@
   const rangeOf = (key) => tour.rooms[key].range || { left: 180, width: 360 };
   /* A phone (2026-12-14, owner: "the phone version has a broken panoram that lags"): its 360 pictures go to the graphics
      card at 4096 x 2048 at most (an 8192 x 4096 one is 100+ MB there, and several at once overran a phone's memory, so
-     pictures came up broken), and only 3 are kept there at a time (8 on a computer or tablet). */
+     pictures came up broken). */
   const PHONE = !!(window.SiteTouch && SiteTouch.small);
   const TOUCH = !!(window.SiteTouch && SiteTouch.touch);
   const maxSize = Math.min(gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 8192, PHONE ? 4096 : Infinity);
-  const ON_CARD = PHONE ? 3 : 8;
+  /* The graphics card's own limit, apart from the files' (FILE_BUDGET): a picture is 34 MB there on a phone and up to 134 MB
+     (8192 x 4096) elsewhere, whatever its file weighs. So 3 on a phone or tablet and 4 on a computer (2026-12-23; it was 8:
+     over 1 GB). */
+  const ON_CARD = TOUCH ? 3 : 4;
 
   /* The camera's axes for a view, the same way the 3D camera's lookAt builds them. */
   const axes = ({ yaw, pitch }) => {
@@ -123,7 +126,12 @@
     const stop = tour && room && tour.rooms[room];
     return PHONE && stop && stop.phoneFov && stage.clientHeight > stage.clientWidth ? Math.max(view.fov, stop.phoneFov) : view.fov;
   };
-  const lensFov = () => baseFov() * give;
+  /* The visitor's zoom into the picture (2026-12-23, owner: "restore the zoom on all platforms in the panoramas"):
+     1 = the stop's own view, up to ZOOM_MAX times larger. */
+  const ZOOM_MAX = 2.5;
+  let zoom = 1;
+  let zoomRun = 0;
+  const lensFov = () => (2 * Math.atan(Math.tan(rad(baseFov() * give) / 2) / zoom) * 180) / Math.PI;
 
   /* ---------- What may come next, loaded while the visitor looks (owner, 2026-12-05: "make the process of loading
      potential next steps in the meantime"). Files are fetched once and kept in memory (the 360 pictures, about 1 MB each,
@@ -134,20 +142,23 @@
   /* sizes and last use of the files held (PERFORMANCE PHASE 01: the cap and eviction in keepAll below) */
   const fileSizes = new Map();
   const fileUsed = new Map();
-  const fileOf = (url) => {
+  /* behind: only fetched ahead, so it gives way to a file the visitor waits for (SiteNet, touch.js). */
+  const fileOf = (url, behind = false) => {
     fileUsed.set(url, performance.now());
     if (!files.has(url)) {
-      const promise = fetch(SiteNet.film(url)).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const get = (signal) => fetch(SiteNet.film(url), { signal, priority: behind ? 'low' : 'high' }).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); });
+      const promise = behind ? SiteNet.behind(url, get) : get();
       promise.then((blob) => { if (files.get(url) === promise) fileSizes.set(url, blob.size); }, () => { if (files.get(url) === promise) files.delete(url); });
       files.set(url, promise);
     }
+    if (!behind && !fileSizes.has(url)) SiteNet.now(url, files.get(url));
     return files.get(url);
   };
   const fileUrls = new Map();
-  const fileUrlOf = async (url) => {
+  const fileUrlOf = async (url, behind = false) => {
     fileUsed.set(url, performance.now());
     if (!fileUrls.has(url)) {
-      const blob = await fileOf(url);
+      const blob = await fileOf(url, behind);
       if (!fileUrls.has(url)) fileUrls.set(url, URL.createObjectURL(blob));
     }
     return fileUrls.get(url);
@@ -267,14 +278,16 @@
         while (ahead.running || ahead.jobs.length) await frame();
         await quietFrame();
         if (gen !== keeper.gen) return;
-        try { await fileUrlOf(url); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
+        try { await fileUrlOf(url, true); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
       }
       for (const url of stills) {
         if (gen !== keeper.gen) return;
         if (keeper.held.has(url)) continue;
+        await SiteNet.clear();
         await quietFrame();
         /* Held, not decoded: drawn the moment an <img> asks for it. */
         const img = new Image();
+        img.fetchPriority = 'low';
         img.src = url;
         keeper.held.set(url, img);
         await new Promise((done) => { img.onload = img.onerror = done; });
@@ -314,13 +327,15 @@
     const imageOf = () => (real ? real.image : tour.rooms[stopKey].image);
     const rangeOf = () => (real ? real.range : tour.rooms[stopKey].range || { left: 180, width: 360 });
     if (!quiet) pictureNeed.set(key, true);
+    /* being readied ahead, wanted now: its file goes first */
+    if (!quiet && files.has(imageOf())) fileOf(imageOf());
     if (pictures.has(key)) return pictures.get(key);
     if (quiet) pictureNeed.set(key, false);
     /* A phone takes the plain way below (picture -> canvas at 4096 x 2048 -> graphics card, flipped by WebGL itself): the
        banded upload relies on createImageBitmap flipping each band, which not every phone browser does, and a band laid
        the wrong way up shows as a broken, striped panorama (2026-12-14). */
     const promise = gl && window.createImageBitmap && !TOUCH ? (async () => {
-      const blob = await fileOf(imageOf());
+      const blob = await fileOf(imageOf(), quiet);
       /* Not flipped whole here (2026-12-10, smoothness: flipping a whole 8192 x 4096 picture held the page ~150 ms for each
          picture readied on a plan); each band is flipped as it is cut, below. */
       const options = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
@@ -401,7 +416,7 @@
       };
       img.onerror = () => fail(new Error(`Missing picture ${imageOf()}`));
       /* From the copy kept in memory (fileUrlOf), so a picture already fetched is not fetched again. */
-      if (gl) fileUrlOf(imageOf()).then((u) => { img.src = u; }, () => { img.src = imageOf(); });
+      if (gl) fileUrlOf(imageOf(), quiet).then((u) => { img.src = u; }, () => { img.src = imageOf(); });
       else img.src = imageOf();
     });
     pictures.set(key, promise);
@@ -409,7 +424,7 @@
     /* Keeps the stop's own picture and those of the stops it leads to on the graphics card (8 at most); older ones are
        let go (their files stay in memory, so one comes back without fetching). */
     const idOf = (k) => (realOf(k) ? realOf(k).id : k);
-    const keep = new Set([idOf(room), key, ...(tour && room ? tour.links.filter((link) => link.from === room).map((link) => idOf(link.to)) : [])]);
+    const keep = new Set([idOf(room), key, ]);
     for (const old of [...pictures.keys()]) {
       if (pictures.size <= ON_CARD) break;
       if (keep.has(old)) continue;
@@ -570,9 +585,8 @@
   /* Only once the panoramas are in the site's photoreal\ folder. */
   let realReady = false;
   /* (The site's server answers no HEAD request, so one picture is fetched whole; it is kept for when it is shown.) */
-  /* (PERFORMANCE PHASE 01: checked once the visit has started, not while the start screen loads: it is 0.66 MB) */
+  /* (2026-12-23: asked for on arriving at a stop that has one, whose picture it is, not at Start) */
   const checkReal = () => fileOf('photoreal/roofterrace.jpg').then(() => { realReady = true; if (room && !busy) placeButtons(); }).catch(() => {});
-  if (window.SiteStarted) setTimeout(checkReal, 0); else window.addEventListener('site-start', checkReal, { once: true });
   realButton.addEventListener('pointerdown', (event) => event.stopPropagation());
   realButton.addEventListener('click', async (event) => {
     event.stopPropagation();
@@ -804,12 +818,38 @@
     view.pitch = reach(view.pitch, clampPitch(pitch), (p) => overflow(view.yaw, p));
     redraw();
   };
+  /* The direction under a point of the page, for the view and zoom of the moment. */
+  const directionAt = (clientX, clientY) => {
+    const rect = stage.getBoundingClientRect();
+    const box = cover();
+    const x = (2 * (clientX - rect.left - box.left)) / box.width - 1;
+    const y = 1 - (2 * (clientY - rect.top - box.top)) / box.height;
+    const { f, r, up } = axes(view);
+    const [lx, ly] = lensOf(lensFov());
+    const d = [0, 1, 2].map((i) => f[i] + x * lx * r[i] + y * ly * up[i]);
+    return { yaw: (Math.atan2(d[0], d[2]) * 180) / Math.PI, pitch: (Math.atan2(d[1], Math.hypot(d[0], d[2])) * 180) / Math.PI };
+  };
+  /* Zooms to `value` with the direction `hold` kept under a point of the page. Zooming out brings a view that looked far up
+     or down back until its edges are on the picture again. */
+  const zoomTo = (value, clientX, clientY, hold) => {
+    zoom = Math.max(1, Math.min(ZOOM_MAX, value));
+    if (!limits().fixed) {
+      for (let i = 0; i < 3; i += 1) {
+        const at = directionAt(clientX, clientY);
+        view.yaw = wrap(view.yaw + wrap(hold.yaw - at.yaw));
+        view.pitch = clampPitch(view.pitch + hold.pitch - at.pitch);
+      }
+      view.yaw = clampYaw(view.yaw);
+      view.pitch = reach(restPitch, view.pitch, (p) => overflow(view.yaw, p));
+    }
+    redraw();
+  };
+  const canZoom = () => !busy && !!room && !!shown;
 
   let drag = null;
   /* The new interface (2026-12-17, owner's UI boards PDF): moving between rooms is the player's next / previous, so the
      doorways are neither drawn nor pressed (waysOff); a pause holds the guide's turns and the move films (paused). */
   let waysOff = true;
-  let skipMoves = (() => { try { return localStorage.getItem('wareef-moves') === 'off'; } catch (error) { return false; } })();
   let paused = false;
   /* counts the guide's looks, so that a move or a newer look ends the one before */
   let looks = 0;
@@ -817,6 +857,7 @@
   const CLICK_SLOP = 6;
   stage.addEventListener('pointerdown', (event) => {
     if (busy) return;
+    zoomRun += 1;
     const box = stage.getBoundingClientRect();
     const way = waysOff ? null : wayAt(event.clientX - box.left, event.clientY - box.top);
     const fixed = limits().fixed;
@@ -843,8 +884,8 @@
     const box = cover();
     /* 2.5 times as quick as the picture following the finger (2026-12-09, owner: drag sensitivity about 1.5x, then "make the sensitivity even higher"). */
     const DRAG_GAIN = 2.5;
-    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(baseFov())[0]) * 180) / Math.PI / box.width;
-    const perPixelUp = (DRAG_GAIN * baseFov()) / box.height;
+    const perPixel = (DRAG_GAIN * 2 * Math.atan(lensOf(lensFov())[0]) * 180) / Math.PI / box.width;
+    const perPixelUp = (DRAG_GAIN * lensFov()) / box.height;
     lookTo(drag.yaw + (event.clientX - drag.x) * perPixel, drag.pitch + (event.clientY - drag.y) * perPixelUp);
   });
   const endDrag = () => {
@@ -900,13 +941,17 @@
        still lags on my iphone when the room im in has many connections"): an iPhone decoding five or six films at
        once to their first frame stalled the turning view. The film's player opens on the tap, from memory. */
     const films = [...wanted].map((file) => async () => {
-      await fileUrlOf(file);
+      await fileUrlOf(file, true);
       if (!TOUCH && !videos.has(file)) await videoReady(videoFor(file));
     });
     /* On a phone or tablet the next stops' pictures are only fetched into memory, not made ready on the graphics card:
        readying each one (a 4096 x 2048 picture drawn and handed over) stalled the turning view, and a phone holds just
        a few on the card at once anyway. */
-    const stops = [...new Set(out.map((link) => link.to))].map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image) : loadPicture(key, true)));
+    /* The guided tour's next stop first; a computer readies as many as the graphics card's share holds (ON_CARD). */
+    const order = guidedOrder();
+    const here = order.indexOf(room);
+    const steps = (key) => (order.indexOf(key) - here + order.length) % order.length;
+    const stops = [...new Set(out.map((link) => link.to))].sort((a, b) => steps(a) - steps(b)).map((key, i) => () => (TOUCH || i >= ON_CARD - 1 ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true)));
     planAhead([...films, ...stops]);
   };
   /* Resolves once the video's first frame is on screen. */
@@ -920,11 +965,14 @@
     const from = view.yaw;
     const delta = wrap(yaw - from);
     const fromPitch = view.pitch;
+    const fromZoom = zoom;
+    zoomRun += 1;
     const tilt = restPitch - fromPitch;
     /* The quick first turn (2026-12-05, owner: the turn before a move "is still too slow"): the same as the turn before a floor's
        flight (app.js glideMs): 0.45 s for a few degrees up to 0.7 s for a half turn, smootherstep eased, then straight into the video.
        It used to be held under PEAK, which made a half turn about 4.9 s. */
-    const turn = Math.max(Math.abs(delta), Math.abs(tilt));
+    /* zoomed in, the turn also draws back to the stop's own view, where the film starts */
+    const turn = Math.max(Math.abs(delta), Math.abs(tilt), (fromZoom - 1) * 20);
     if (turn < 0.05 && seconds == null) { view.yaw = wrap(yaw); view.pitch = restPitch; redraw(); return; }
     /* Under 15° it is shorter still, so a nudge of a few degrees is not a pause (no less than 0.15 s). */
     const time = seconds ?? Math.max(0.15, (0.45 + 0.25 * Math.min(1, turn / 180)) * Math.sqrt(Math.min(1, turn / 15)));
@@ -935,6 +983,7 @@
       const t = Math.min((performance.now() - start) / (time * 1000), 1);
       view.yaw = wrap(from + delta * smoother(t));
       view.pitch = t >= 1 ? restPitch : fromPitch + tilt * smoother(t);
+      zoom = t >= 1 ? 1 : fromZoom + (1 - fromZoom) * smoother(t);
       draw();
       if (t >= 1) break;
       await frame();
@@ -944,9 +993,12 @@
   /* ---------- Going from stop to stop. ---------- */
   const arrive = async (key, end) => {
     room = key;
+    if (REAL_CAMERAS[key] && !realReady) checkReal();
     give = 1;
+    zoomRun += 1;
     const stop = tour.rooms[key];
     shown = await SiteWait.on(loadPicture(key));
+    zoom = 1;
     view.yaw = end ? end.yaw : stop.yaw;
     view.pitch = end ? end.pitch : stop.pitch;
     view.fov = end ? end.fov : stop.fov;
@@ -1126,17 +1178,17 @@
     canvas.style.opacity = '1';
     setTimeout(() => { canvas.style.transition = ''; }, 220);
   };
-  /* Between rooms the films play, but for leaving bedrooms 02, 03 and 04, which is a quick fade (2026-12-22, owner on the
-     fades: "meant only the bedrooms in the first floor", "its one way then transitions"), as is any trip through several
-     stops. In a fade the view on screen melts straight into the next stop, on the view its film would have landed on; the
-     old view is held as a copy over the canvas and fades. The films not played stay in moves/ and in tour.json, unread. */
+  /* Every way between rooms is a quick fade, on all floors (2026-12-23, owner: "remove the moves from the site", "make
+     transintioning through the rooms a fade"). The view on screen melts straight into the next stop, on the view its film
+     used to land on; the old view is held as a copy over the canvas and fades. The films (moves/) are off the site: they
+     are in the owner's backup "with moves" and in git at 88bd854. tour.json still lists them, unread; playMove stays for
+     a film added later (put its folder back and take out the line that empties link.clips below). */
   /* One way (2026-12-22, owner: "bedrooms that are not the primary have no going back to the hall"): these bedrooms show no
      button back to the upper hall; the way on is Next or the floor plan. The guided tour still finds its way by the link. */
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
-  const hasFilm = (link) => !ONE_WAY.includes(link.from);
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
-  const fadeTo = async (link) => {
+  const fadeTo = async (link, asked) => {
     await SiteWait.on(loadPicture(link.to));
     draw();
     const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
@@ -1147,6 +1199,7 @@
       await arrive(link.to, link.end);
       /* Phones and tablets put the new picture on screen a few frames after it is drawn (as at the end of a film). */
       for (let i = 0; i < (TOUCH ? 4 : 1); i += 1) await frame();
+      SiteTimes.room(link.to, asked);
       await copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out', fill: 'forwards' }).finished;
     } finally {
       copy.remove();
@@ -1156,6 +1209,7 @@
   /* A move, or a trip through several stops (the guided tour's), which goes straight to its last stop. */
   const goPath = async (path) => {
     if (busy || !path.length) return;
+    const asked = performance.now();
     busy = true;
     looks += 1;
     trip = newTrip();
@@ -1166,9 +1220,8 @@
     if (window.dragHint && window.dragHint.hold) window.dragHint.hold(true);
     const link = path[path.length - 1];
     try {
-      /* (skipMoves: the films switched off in the settings) */
-      if (path.length === 1 && link.clips.length && !skipMoves) await playMove(link);
-      else await fadeTo(link);
+      if (path.length === 1 && link.clips.length) await playMove(link);
+      else await fadeTo(link, asked);
     } catch (error) {
       if (error !== CUT) console.warn(error);
       await landAt(link);
@@ -1207,8 +1260,8 @@
          on a bad connection). */
       /* (2026-12-18: the files sit in a folder per floor, 0-ground / 1-first / 2-roof; a stop whose picture is already
          phone-sized, as the photoreal ground floor ones, names it in phoneImage and has no copy in shots/phone/.) */
-      /* A move that fades has no film: nothing of it is fetched. */
-      tour.links.forEach((link) => { if (!hasFilm(link)) link.clips = []; });
+      /* Every move fades: no film is listed, so none is fetched. */
+      tour.links.forEach((link) => { link.clips = []; });
       if (PHONE) tour.links.forEach((link) => (link.clips || []).forEach((clip) => { if (/^moves\/(?!phone\/).+\.mp4$/.test(clip.file)) clip.file = clip.file.replace('moves/', 'moves/phone/'); }));
       if (PHONE) Object.values(tour.rooms).forEach((stop) => { if (stop.phoneImage) stop.image = stop.phoneImage; else if (stop.image && /^shots\/(?!phone\/).+\.jpg$/.test(stop.image)) stop.image = stop.image.replace('shots/', 'shots/phone/'); });
       loading.classList.add('off');
@@ -1216,10 +1269,12 @@
     })(),
     /* Opens at a stop, on its own view. */
     async enter(key, end = null) {
+      const asked = performance.now();
       await Walkthrough.ready;
       stage.hidden = false;
       busy = false;
       await arrive(key, end && Number.isFinite(end.yaw) ? { yaw: end.yaw, pitch: end.pitch, fov: end.fov || tour.rooms[key].fov } : null);
+      SiteTimes.room(key, asked);
       showButtons();
       prepareNext();
       hint.classList.add('on');
@@ -1237,8 +1292,8 @@
       await Walkthrough.ready;
       const known = (key) => tour.rooms[key];
       planAhead([
-        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image) : loadPicture(key, true))),
-        ...keys.filter(known).map((key) => () => fileOf(tour.rooms[key].image)),
+        ...ready.filter(known).map((key) => () => (TOUCH ? fileOf((realOf(key) || tour.rooms[key]).image, true) : loadPicture(key, true))),
+        ...keys.filter(known).map((key) => () => fileOf(tour.rooms[key].image, true)),
       ]);
     },
     set hold(value) { held = !!value; },
@@ -1256,6 +1311,8 @@
       const mine = (looks += 1);
       let fy = view.yaw;
       let fp = view.pitch;
+      let fz = zoom;
+      zoomRun += 1;
       let dy = wrap(yaw - fy);
       let dp = pitch - fp;
       const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -1267,7 +1324,7 @@
         if (paused) {
           const done = Math.min((performance.now() - t0) / ms, 1);
           while (paused && mine === looks) await frame();
-          fy = view.yaw; fp = view.pitch; dy = wrap(yaw - fy); dp = pitch - fp;
+          fy = view.yaw; fp = view.pitch; fz = zoom; zoomRun += 1; dy = wrap(yaw - fy); dp = pitch - fp;
           ms = Math.max(800, ms * (1 - done));
           t0 = performance.now();
         }
@@ -1276,6 +1333,7 @@
         const t = Math.min((performance.now() - t0) / ms, 1);
         view.yaw = wrap(fy + dy * smoother(t));
         view.pitch = fp + dp * smoother(t);
+        zoom = fz + (1 - fz) * smoother(t);
         draw();
         if (t >= 1) break;
         await frame();
@@ -1287,8 +1345,6 @@
       paused = !!value;
       if (motion && motion.video) { if (paused) motion.video.pause(); else motion.video.play().catch(() => {}); }
     },
-    get skipMoves() { return skipMoves; },
-    set skipMoves(value) { skipMoves = !!value; try { localStorage.setItem('wareef-moves', skipMoves ? 'off' : 'on'); } catch (error) { /* private mode */ } },
     /* The pull to leave the room (ui.js), 0..1: two fingers no longer turn the view, and the room draws back a little, never
        past the edge of a part-circle picture. */
     pullBack(k) {
@@ -1303,6 +1359,44 @@
       }
       if (give !== was) redraw();
     },
+    /* The visitor's zoom (ui.js: wheel, trackpad, two fingers). zoomBy eases in by a factor about a point of the page;
+       zoomStart / zoomMove follow two fingers, the spot first between them staying between them. */
+    get zoom() { return zoom; },
+    zoomBy(factor, clientX, clientY) {
+      if (!canZoom()) return;
+      const goal = Math.max(1, Math.min(ZOOM_MAX, (zoomRun === Walkthrough.zoomRun ? Walkthrough.zoomGoal : zoom) * factor));
+      if (Math.abs(goal - zoom) < 0.001) return;
+      if (drag) endDrag();
+      window.dispatchEvent(new CustomEvent('walk-drag'));
+      zoomRun += 1;
+      const mine = zoomRun;
+      Walkthrough.zoomRun = mine;
+      Walkthrough.zoomGoal = goal;
+      let last = performance.now();
+      const step = async () => {
+        await frame();
+        if (mine !== zoomRun || !canZoom()) return;
+        const now = performance.now();
+        const left = Math.log(goal / zoom) * Math.exp(-(now - last) / 70);
+        last = now;
+        zoomTo(Math.abs(left) < 0.002 ? goal : goal / Math.exp(left), clientX, clientY, directionAt(clientX, clientY));
+        if (zoom !== goal) step(); else Walkthrough.zoomRun = -1;
+      };
+      step();
+    },
+    zoomStart(clientX, clientY) {
+      if (!canZoom()) return null;
+      if (drag) endDrag();
+      zoomRun += 1;
+      return { zoom, hold: directionAt(clientX, clientY) };
+    },
+    zoomMove(start, scale, clientX, clientY) {
+      if (!canZoom()) return;
+      window.dispatchEvent(new CustomEvent('walk-drag'));
+      zoomTo(start.zoom * scale, clientX, clientY, start.hold);
+    },
+    zoomRun: -1,
+    zoomGoal: 1,
     /* The doorway pointed at, taken (the wheel up in a room, ui.js); false if none is lit. */
     takeHot() { if (waysOff || busy || !hotWay || hotWay.element.hidden) return false; window.dispatchEvent(new CustomEvent('walk-door')); hotWay.act(); return true; },
     get waysOff() { return waysOff; },
@@ -1311,6 +1405,8 @@
       view.yaw = wrap(yaw);
       view.pitch = pitch;
       restPitch = pitch;
+      zoomRun += 1;
+      zoom = 1;
       draw();
     },
     async travel(keys) {

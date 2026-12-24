@@ -54,8 +54,6 @@
     loading: ['جاري تجهيز الجولة', 'Getting the tour ready'],
     /* What is coming in on the loading page, by app.js's window.SiteLoadStage (owner 12-22: "make the loading say what its loading") */
     loadFilm: ['جارٍ تحميل الفيلم الافتتاحي', 'Loading the opening film'],
-    loadModel: ['جارٍ تحميل نموذج المنزل', 'Loading the house model'],
-    loadFloors: ['جارٍ تجهيز أدوار المنزل', 'Preparing the floors'],
     loadStill: ['جارٍ تحميل صورة المنزل', 'Loading the view of the house'],
     startTour: ['ابدأ الجولة', 'Start the tour'],
     guided: ['ابدأ الجولة المرشدة', 'Start the guided tour'],
@@ -121,12 +119,14 @@
     close: ['إغلاق', 'Close'],
     endTitle: ['انتهت جولة وريف', 'That was the Wareef tour'],
     endFacts: ['٤ غرف نوم، بناء نحو ٣٦٤ م²', '4 bedrooms · about 364 m² built'],
-    visitBtn: ['طلب زيارة ميدانية', 'Request a site visit'],
+    visitBtn: ['احجز زيارة', 'Book a visit'],
     backToPlan: ['العودة للمخطط', 'Back to the plan'],
-    visitTitle: ['طلب زيارة', 'Request a visit'],
+    visitTitle: ['احجز زيارة', 'Book a visit'],
     visitSub: ['نتواصل معك لتنسيق الموعد', 'We will contact you to arrange a time'],
     name: ['الاسم', 'Name'],
     phone: ['رقم الجوال', 'Mobile number'],
+    whatsappNumber: ['رقم الواتساب', 'WhatsApp number'],
+    optional: ['(اختياري)', '(optional)'],
     visitWhen: ['متى ترغب بالزيارة؟', 'When would you like to visit?'],
     whenDay: ['خلال يوم', 'Within a day'],
     whenWeek: ['خلال أسبوع', 'Within a week'],
@@ -143,6 +143,7 @@
     retry: ['إعادة المحاولة', 'Try again'],
     needName: ['اكتب اسمك', 'Please enter your name'],
     needPhone: ['اكتب رقم جوال صحيح', 'Please enter a valid mobile number'],
+    needWhatsapp: ['اكتب رقم واتساب صحيح أو اتركه فارغا', 'Please enter a valid WhatsApp number, or leave it empty'],
     done: ['تم', 'Done'],
     welcome: ['أهلا بعودتك', 'Welcome back'],
     fromStart: ['شاهد الجولة من البداية', 'Watch the tour from the start'],
@@ -153,7 +154,8 @@
     skipIntro: ['تخطي المقدمة إلى المنزل', 'Skip the intro to the house view'],
     goRoom: (room) => [`الذهاب إلى ${room}`, `Go to ${room}`],
     call: ['اتصال', 'Call'],
-    whatsapp: ['واتساب', 'WhatsApp'],
+    whatsappUs: ['راسلنا على واتساب', 'Message us on WhatsApp'],
+    whatsappSoon: ['واتساب متاح قريبا', 'WhatsApp is coming soon'],
   };
   /* [short Arabic, Arabic title, English] for each floor */
   /* Direct contact for visit requests (owner to fill in): shown when a request cannot be sent, and on the end sheet. */
@@ -199,6 +201,8 @@
     minus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10h12"/></svg>',
     soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.5 7.5 0 0 1 0 10.4"/></svg>',
     soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="m15.5 9.5 5 5m0-5-5 5"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.2a8.6 8.6 0 1 1 3.2 3z"/><path d="M9 8.3c-.6 3.400 3.200 7.200 6.700 6.700l.5-1.900-2.100-1-.9.9c-1-.5-1.700-1.200-2.200-2.200l.9-.9-1-2.100z" fill="currentColor" stroke="none"/></svg>',
+    visit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4m-7 8 2.2 2.2L15.2 13"/></svg>',
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   };
 
@@ -237,7 +241,10 @@
           <button class="wx-iconbtn wx-gear" type="button" data-el="setBtn2" aria-haspopup="true" aria-expanded="false"></button>
         </div>
       </div>
-      <h1 class="wx-roomname" data-el="roomName" aria-live="polite"></h1>
+      <div class="wx-roomline">
+        <h1 class="wx-roomname" data-el="roomName" aria-live="polite"></h1>
+        <button class="wx-book" type="button" data-el="bookRoom">${ICON.visit}<span data-t="visitBtn"></span></button>
+      </div>
       <button class="wx-sizechip" type="button" data-el="sizeChip" hidden></button>
       <div class="wx-pausedpill" data-el="pausedPill" hidden></div>
       <div class="wx-menu" data-el="menu" role="menu" hidden></div>
@@ -269,7 +276,10 @@
         <p class="wx-rest-hint" data-el="restHint"></p>
         <div class="wx-house-load" data-el="houseLoad" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span data-el="houseText"></span><span class="wx-load-track"><i class="wx-load-fill" data-el="houseFill"></i></span><button class="wx-house-again" type="button" data-el="houseAgain"></button></div>
         <div class="wx-rest-floors" data-el="restFloors"></div>
-        <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
+        <div class="wx-rest-acts">
+          <button class="wx-main wx-rest-go" type="button" data-el="guidedBtn" data-t="guided"></button>
+          <button class="wx-book" type="button" data-el="bookRest">${ICON.visit}<span data-t="visitBtn"></span></button>
+        </div>
       </div>
     </div>
     <div class="wx-hintline" data-el="hintLine"></div>
@@ -294,7 +304,10 @@
       <div class="wx-plan-foot" data-el="foot">
         <h2 class="wx-sheet-title" data-el="footTitle"></h2>
         <p class="wx-plan-note" data-el="footNote" role="status" aria-live="polite"></p>
-        <button class="wx-main" type="button" data-el="footMain"></button>
+        <div class="wx-foot-acts">
+          <button class="wx-main" type="button" data-el="footMain"></button>
+          <button class="wx-book" type="button" data-el="bookPlan">${ICON.visit}<span data-t="visitBtn"></span></button>
+        </div>
         <button class="wx-text" type="button" data-el="footAlt" hidden></button>
       </div>
     </section>
@@ -309,6 +322,9 @@
   root.querySelectorAll('[data-el]').forEach((node) => { $[node.dataset.el] = node; });
 
   /* ---------- Language, sound, full screen ---------- */
+  /* A button's spoken name starts with the word it shows, so voice control finds it by that word. */
+  const spoken = (shown, does) => `${shown}${ar() ? '، ' : ', '}${does}`;
+  const nameFloorBtn = () => $.floorBtn.setAttribute('aria-label', spoken($.floorBtnText.textContent, t('floorPick')));
   const paint = () => {
     root.querySelectorAll('[data-t]').forEach((node) => { node.textContent = t(node.dataset.t); });
     if (window.__paintDevice) window.__paintDevice();
@@ -323,9 +339,9 @@
     $.introSkip.setAttribute('aria-label', t('skipIntro'));
     labelsLevel = -1;
     $.infoBtn.setAttribute('aria-label', t('details'));
-    $.floorBtn.setAttribute('aria-label', t('floorPick'));
-    $.prevBtn.setAttribute('aria-label', t('prev'));
-    $.nextBtn.setAttribute('aria-label', t('next'));
+    nameFloorBtn();
+    $.prevBtn.setAttribute('aria-label', spoken(t('prevShort'), t('prev')));
+    $.nextBtn.setAttribute('aria-label', spoken(t('nextShort'), t('next')));
     $.planBtn.setAttribute('aria-label', t('plan'));
     $.imagesBtn.setAttribute('aria-label', t('images'));
     $.imagesClose.setAttribute('aria-label', t('close'));
@@ -376,10 +392,9 @@
   };
   $.mute.addEventListener('click', toggleSound);
   $.muteRoom.addEventListener('click', toggleSound);
-  /* The moves between rooms on or off (2026-12-17, owner: "chose whether to skip the transitions and end up at the next
-     stop or go through them, make that a switch"); kept for the next visit (walkthrough.js skipMoves). */
   /* Settings (owner 12-18: "a settings button, put in it the skip transitions and skip images and the speed the guide
-     talks"): one gear in the top corner and in the room's top row; the moves switch moved in here. Kept for the next visit. */
+     talks"): one gear in the top corner and in the room's top row. Kept for the next visit. The moves switch is gone with
+     the films between rooms (2026-12-23). */
   const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
   const SPEEDS = [0.75, 1, 1.25, 1.5];
   const switchRow = (key, label, on) => `<button type="button" class="wx-set-row" role="switch" aria-checked="${on}" data-set="${key}"><span>${label}</span><i class="wx-switch${on ? ' is-on' : ''}"><b></b></i></button>`;
@@ -387,10 +402,8 @@
     [$.setBtn, $.setBtn2].forEach((b) => { b.innerHTML = GEAR; b.title = ar() ? 'الإعدادات' : 'Settings'; b.setAttribute('aria-label', b.title); });
     if ($.settings.hidden) return;
     const g = G();
-    const w = W();
     const sp = g ? g.speed : 1;
     $.settings.innerHTML = `<h3>${ar() ? 'الإعدادات' : 'Settings'}</h3>`
-      + switchRow('moves', ar() ? 'الانتقال بين الغرف' : 'Moves between rooms', !(w && w.skipMoves))
       + switchRow('pics', ar() ? 'صور الغرف أثناء الجولة' : 'Pictures in the tour', !(g && g.skipPictures))
       + `<div class="wx-set-speed"><span>${ar() ? 'سرعة المرشد' : 'Guide speed'}</span><div>${SPEEDS.map((v) => `<button type="button" data-speed="${v}" class="${Math.abs(v - sp) < 0.01 ? 'is-on' : ''}" aria-pressed="${Math.abs(v - sp) < 0.01}">${ar() ? num(v) : v}×</button>`).join('')}</div></div>`;
   };
@@ -415,8 +428,6 @@
     const row = e.target.closest('[data-set]');
     const sp = e.target.closest('[data-speed]');
     const g = G();
-    const w = W();
-    if (row && row.dataset.set === 'moves' && w) w.skipMoves = !w.skipMoves;
     if (row && row.dataset.set === 'pics' && g) g.skipPictures = !g.skipPictures;
     if (sp && g) g.speed = Number(sp.dataset.speed);
     paintMoves();
@@ -462,7 +473,7 @@
     if (name !== 'rest' && name !== 'rise') root.classList.remove('wx-plan-early');
     try { paintPlanBar(); } catch (error) { /* set up below */ }
     planGround(name === 'plan' || name === 'rise-plan');
-    if (name !== 'room') { closeMenu(); closeImages({ resume: false }); }
+    if (name !== 'room') { root.classList.remove('wx-looking'); closeMenu(); closeImages({ resume: false }); }
     if (W()) W().waysOff = name !== 'room';
     if (name !== 'room') clearCaption();
     if (name === 'plan') { relayout(); renderFoot(); }
@@ -658,6 +669,8 @@
     paintLoad();
     $.load.classList.add('is-ready');
     $.playBtn.hidden = false;
+    window.SiteViewUp = true;
+    window.dispatchEvent(new CustomEvent('site-view'));
   };
   let siteGo = false;
   const startSite = async () => {
@@ -768,6 +781,7 @@
     if (screen === 'rest') return;
     paintRest();
     setScreen('rest');
+    window.dispatchEvent(new CustomEvent('site-rest'));
     setBar(true);
     afterFacade();
   };
@@ -792,10 +806,11 @@
     const h = H();
     setTimeout(() => { try { h.keepRest(); } catch (error) { /* loading later is fine */ } }, 600);
   };
-  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs, the
-     opening film and the 3D model the floor lights use (window.SiteLiveReady). */
+  /* PERFORMANCE PHASE 01 (owner 12-19 chose "Follow the new brief"): Start waits only for what the first view needs: the
+     opening film and the house's pictures (window.SiteFirstView). The model for the floor lights comes right after
+     (2026-12-23), the rest from the press on. */
   const beginWhenAll = () => {
-    Promise.resolve(window.SiteLiveReady).then(begin, begin);
+    Promise.resolve(window.SiteFirstView).then(begin, begin);
   };
   if (window.SiteReady) beginWhenAll(); else window.addEventListener('site-ready', beginWhenAll, { once: true });
 
@@ -835,7 +850,7 @@
     await tweenView({ mix: 1 }, reduce ? 0 : 950, easeInOut);
     rising = false;
     if (line) await Promise.race([line, wait(3500)]);
-    if (screen === 'plan' && planCtx.reason === 'guide' && !planCtx.touched && g && !g.running) g.start(level ? Math.max(0, g.firstOfFloor(level)) : 0);
+    if (screen === 'plan' && planCtx.reason === 'guide' && !planCtx.touched && g && !g.running && !sheet) g.start(level ? Math.max(0, g.firstOfFloor(level)) : 0);
   };
 
   /* ---------- The plan card (boards 4, 7, 8) ---------- */
@@ -1209,7 +1224,7 @@
       if (go) {
         el.type = 'button';
         el.setAttribute('aria-label', t('goRoom', roomName(room.stop)));
-        /* phones: a dot; the first tap opens its little window, the second (or the window) goes in */
+        /* the first tap opens its little window, the second (or the window) goes in */
         el.addEventListener('click', () => { if (popItem !== item) { openPop(item); litRoom(item.name); } else goToRoom(room.stop); });
       } else el.setAttribute('aria-hidden', 'true');
       $.labels.append(el);
@@ -1217,8 +1232,8 @@
     });
     closePop();
   };
-  /* Phones (owner 12-18: "too cramped, make them dots with the pop up windows like before"): the plan's room buttons are
-     dots; a tapped dot opens a small window with the room's name and "Go in" over it. */
+  /* Phones (owner 12-23: "look like the desktop while not making them too big"): the plan's room buttons are the computer's
+     names, smaller; a name with no free place is a dot. A tap opens a small window with "Go in" over it. */
   const dotLabels = () => document.documentElement.classList.contains('small');
   let popItem = null;
   const pop = document.createElement('div');
@@ -1343,11 +1358,16 @@
       let on = inside && !focusStop && dot !== item.stop;
       if (on && moving && item.off != null) { py += item.off; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       else if (on) {
-        if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
         const gap = 4;
-        const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
-        const tries = [0, item.h * 0.6, -item.h * 0.6, item.h * 1.1, -item.h * 1.1].map((d) => py + d);
-        const free = tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        const findFree = (asDot) => {
+          if (asDot !== !!item.dot) { item.dot = asDot; item.w = 0; item.el.classList.toggle('is-dot', asDot); }
+          if (!item.w) { item.el.style.display = ''; item.w = item.el.offsetWidth; item.h = item.el.offsetHeight; }
+          const hits = (cy) => placed.some((r) => Math.abs(r.x - px) * 2 < r.w + item.w + gap && Math.abs(r.y - cy) * 2 < r.h + item.h + gap);
+          const tries = [0, 0.6, -0.6, 1.1, -1.1, ...(asDot ? [1.7, -1.7, 2.3, -2.3] : dotLabels() ? [1.35, -1.35] : [])].map((k) => k * item.h).map((d) => py + d);
+          return tries.find((cy) => !hits(cy) && cy > cardBox.y + item.h / 2 && cy < cardBox.y + cardBox.h - item.h / 2);
+        };
+        let free = findFree(false);
+        if (free === undefined && item.go && dotLabels()) free = findFree(true);
         if (free === undefined) on = false;
         else { item.off = free - py; py = free; placed.push({ x: px, y: py, w: item.w, h: item.h }); }
       }
@@ -1807,6 +1827,7 @@
     paintImagesButton(room);
     const level = room && H() ? H().levelOfStop(room) : currentLevel();
     $.floorBtnText.textContent = floorShort(level || 0);
+    nameFloorBtn();
     const size = screen === 'room' ? sizeOf(room) : null;
     $.sizeChip.hidden = true; /* one info button only, the "i" (owner 12-18: "there are two infographic buttons, make only one, the icon") */
     if (size) $.sizeChip.textContent = `${t('metres', fmt(size.small), fmt(size.big))}${ar() ? '، ' : ' · '}${t('about', num(size.area))}`;
@@ -1909,6 +1930,27 @@
     paintMid();
   });
 
+  /* The bottom bar draws small while the visitor looks around a room, and comes back once they are still (2026-12-23, owner:
+     "when the user is looking around make the hotbar smaller return it when they are idle"). A finger or button still held
+     down is still looking; a mouse that goes to the bar brings it back at once; a press on it never moves it. */
+  const LOOK_IDLE = 1100;
+  let lookTimer = 0;
+  const lookEnd = () => { clearTimeout(lookTimer); root.classList.remove('wx-looking'); };
+  const lookWait = () => {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => { if (screen === 'room' && (pinch || document.querySelector('.dragging'))) lookWait(); else lookEnd(); }, LOOK_IDLE);
+  };
+  const isLooking = () => root.classList.contains('wx-looking');
+  window.addEventListener('walk-drag', () => {
+    if (screen !== 'room') return;
+    root.classList.add('wx-looking');
+    lookWait();
+  });
+  ['pointerup', 'pointercancel'].forEach((type) => window.addEventListener(type, () => { if (isLooking()) lookWait(); }, true));
+  $.barRoom.addEventListener('pointerdown', () => clearTimeout(lookTimer));
+  $.barRoom.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse' && !event.buttons) lookEnd(); });
+  $.barRoom.addEventListener('focusin', () => { if (usingKeys) lookEnd(); });
+
   /* The floor list from the floor's name (board 7). */
   let menuOpen = false;
   const openMenu = () => {
@@ -1947,6 +1989,62 @@
   let detailsOpen = false;
   let detailsResume = false;
   let detailsEl = null;
+  /* The grey handle on top of a sheet works (owner 12-23: "is this slidable, if not make it so"): the sheet follows the
+     finger down, from the handle or from anywhere on it while it is not scrolled; let go far enough or fast enough and it
+     closes, else it goes back up. A mouse can pull the handle. Sheets without a handle (large screens) stay put. */
+  const slideToClose = (el, close, scrim = null) => {
+    let from = null;
+    let pulling = false;
+    let closing = false;
+    let last = null;
+    const hasHandle = () => getComputedStyle(el, '::before').display !== 'none';
+    const place = (y, ms) => {
+      el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : 'none';
+      el.style.transform = y ? `translateY(${y}px)` : '';
+      if (scrim) { scrim.style.transition = ms ? `opacity ${ms}ms ease` : 'none'; scrim.style.opacity = String(1 - Math.min(1, y / el.offsetHeight)); }
+    };
+    const begin = (x, y, at) => { from = closing || el.scrollTop > 0 || !hasHandle() ? null : { x, y }; pulling = false; last = { y, at, speed: 0 }; };
+    const move = (x, y, at) => {
+      if (!from) return false;
+      const dy = y - from.y;
+      if (!pulling) {
+        if (Math.hypot(dy, x - from.x) < 4) return false;
+        if (dy < Math.abs(x - from.x)) { from = null; return false; }
+        pulling = true;
+        el.style.animation = 'none';
+        if (scrim) scrim.style.animation = 'none';
+      }
+      if (at > last.at) last = { y, at, speed: (y - last.y) / (at - last.at) };
+      place(Math.max(0, dy), 0);
+      return true;
+    };
+    const end = (y, cancelled, at = 0) => {
+      if (!from || !pulling) { from = null; return; }
+      const dy = y - from.y;
+      from = null;
+      pulling = false;
+      const fast = at - last.at < 80 && last.speed > 0.5 && dy > 24;
+      if (cancelled || !(fast || dy > Math.min(130, el.offsetHeight * 0.3))) { place(0, 240); return; }
+      closing = true;
+      place(el.offsetHeight + 40, 220);
+      setTimeout(() => { if (el.isConnected) close(); }, 200);
+    };
+    el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp); else end(0, true); }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (move(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp) && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchend', (e) => end(e.changedTouches[0].clientY, false, e.timeStamp));
+    el.addEventListener('touchcancel', () => end(0, true));
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.clientY - el.getBoundingClientRect().top > 32) return;
+      begin(e.clientX, e.clientY, e.timeStamp);
+      if (!from) return;
+      e.preventDefault();
+      const drag = (m) => move(m.clientX, m.clientY, m.timeStamp);
+      const up = (m) => { removeEventListener('pointermove', drag); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); end(m.clientY, m.type === 'pointercancel', m.timeStamp); };
+      addEventListener('pointermove', drag);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', up);
+    });
+  };
   const roomFacts = (key) => {
     const h = H();
     const level = h.levelOfStop(key);
@@ -2030,6 +2128,7 @@
     detailsEl.setAttribute('role', 'dialog');
     detailsEl.setAttribute('aria-labelledby', 'wx-details-title');
     $.layer.append(detailsEl);
+    slideToClose(detailsEl, () => closeDetails(true));
     fillDetails();
     detailsEl.querySelector('[data-x="close"]').focus({ preventScroll: true });
     paintMid();
@@ -2154,8 +2253,16 @@
 
   /* ---------- Sheets: the end, the visit request, the welcome back (board 9) ---------- */
   let sheet = null;
+  /* While a sheet is open everything behind it is out of the keyboard's and screen readers' reach, except the "could not
+     load" box, which shows over the sheet. */
+  const holdBehind = (on) => {
+    [...document.body.children, ...root.children].forEach((node) => {
+      if (![root, $.layer, $.trouble].includes(node)) node.inert = on;
+    });
+  };
   const openSheet = (build, { scrim = true } = {}) => {
-    closeSheet(false);
+    const opener = sheet ? sheet.opener : document.activeElement;
+    closeSheet();
     const wrap = document.createElement('div');
     if (scrim) { const s = Object.assign(document.createElement('div'), { className: 'wx-scrim' }); wrap.append(s); }
     const el = Object.assign(document.createElement('section'), { className: 'wx-sheet' });
@@ -2163,15 +2270,18 @@
     el.setAttribute('aria-modal', 'true');
     wrap.append(el);
     $.layer.append(wrap);
-    sheet = { wrap, el, paint: () => build(el) };
+    const mine = { wrap, el, opener, paint: () => build(el) };
+    sheet = mine;
+    holdBehind(true);
     build(el);
+    slideToClose(el, () => { if (sheet === mine) (mine.leave || closeSheet)(); }, wrap.querySelector('.wx-scrim'));
     /* Keyboard users land on the first control; others on the sheet itself (no ring, no phone keyboard popping up). */
     const first = usingKeys ? el.querySelector('input, .wx-main') : null;
     if (!first) { el.tabIndex = -1; el.style.outline = 'none'; }
     setTimeout(() => (first || el).focus({ preventScroll: true }), 60);
     return sheet;
   };
-  const closeSheet = () => { if (!sheet) return; sheet.wrap.remove(); sheet = null; };
+  const closeSheet = () => { if (!sheet) return; sheet.wrap.remove(); sheet = null; holdBehind(false); };
   const showEnd = () => {
     const g = G();
     if (g && g.running) g.pause();
@@ -2182,7 +2292,7 @@
       el.innerHTML = `<h2 id="wx-end-title">${t('endTitle')}</h2><p>${t('endFacts')}</p>
         <button class="wx-main" type="button" data-x="visit">${t('visitBtn')}</button>
         <button class="wx-text" type="button" data-x="plan">${t('backToPlan')}</button>`;
-      el.querySelector('[data-x="visit"]').addEventListener('click', () => showVisit());
+      el.querySelector('[data-x="visit"]').addEventListener('click', () => showVisit({ fromEnd: true }));
       el.querySelector('[data-x="plan"]').addEventListener('click', () => { closeSheet(); openPlanFromRoom(); });
     });
   };
@@ -2193,6 +2303,7 @@
   const VISIT_EVERY_MS = 10000;
   const VISIT_WHEN = [['day', 'whenDay', 'Within a day'], ['week', 'whenWeek', 'Within a week'], ['two-weeks', 'whenTwoWeeks', 'Within two weeks'], ['month', 'whenMonth', 'Within a month']];
   let visitAt = 0;
+  let visitDraft = null; /* what was typed, kept while the page is open, so a form slid away by accident loses nothing */
   const visitWait = () => clamp(VISIT_EVERY_MS - (Date.now() - (visitAt || Number(store.get('wareef-visit-at')) || 0)), 0, VISIT_EVERY_MS);
   const plainDigits = (text) => text.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
   const sendVisit = async (state) => {
@@ -2203,44 +2314,75 @@
       method: 'POST',
       signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ access_key: VISIT_KEY, subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, from_name: 'Wareef website', Name: state.name, Phone: state.phone, 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
+      body: JSON.stringify({ access_key: VISIT_KEY, subject: `Visit request: ${state.name}, ${when.toLowerCase()}`, from_name: 'Wareef website', Name: state.name, Phone: state.phone, WhatsApp: state.whatsapp || 'Not given', 'Wants to visit': when, Home: site && site.name ? site.name : 'Wareef A28', Language: ar() ? 'Arabic' : 'English' }),
     });
     const answer = await response.json().catch(() => null);
     return response.ok && !!answer && String(answer.success) === 'true';
   };
   const hasContact = () => !!(CONTACT.whatsapp || CONTACT.phone);
-  const contactLinks = (state) => {
-    if (!hasContact()) return '';
-    const text = encodeURIComponent(`${t('visitTitle')} – ${t('brand')} A28${state && state.name ? ` – ${state.name} ${state.phone}` : ''}`);
-    return `<div style="display:flex;gap:10px">${CONTACT.whatsapp ? `<a class="wx-main" style="flex:1;text-decoration:none" href="https://wa.me/${CONTACT.whatsapp}?text=${text}" target="_blank" rel="noopener">${t('whatsapp')}</a>` : ''}${CONTACT.phone ? `<a class="wx-main" style="flex:1;text-decoration:none;background:#dce6e9;color:#1c2a31" href="tel:${CONTACT.phone}">${t('call')}</a>` : ''}</div>`;
+  const callLink = () => (CONTACT.phone ? `<a class="wx-main" style="text-decoration:none;background:#dce6e9;color:#1c2a31 !important" href="tel:${CONTACT.phone}">${t('call')}</a>` : '');
+  /* PLACEHOLDER (owner 12-23: "make the whats app a place holder for now"): with no number in CONTACT.whatsapp the button
+     only says it is coming; fill the number in (digits with the country code, no +) and it opens the chat. */
+  const whatsappButton = () => (CONTACT.whatsapp
+    ? `<a class="wx-second wx-wa" data-x="wa" href="https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(`${t('visitTitle')} – ${t('brand')} A28`)}" target="_blank" rel="noopener">${ICON.whatsapp}<span>${t('whatsappUs')}</span></a>`
+    : `<button class="wx-second wx-wa" type="button" data-x="wa">${ICON.whatsapp}<span aria-live="polite">${t('whatsappUs')}</span></button>`);
+  const whatsappSoon = (button) => {
+    if (CONTACT.whatsapp) return;
+    let timer = 0;
+    button.addEventListener('click', () => {
+      const label = button.querySelector('span');
+      label.textContent = t('whatsappSoon');
+      clearTimeout(timer);
+      timer = setTimeout(() => { label.textContent = t('whatsappUs'); }, 2500);
+    });
   };
-  const showVisit = () => {
-    const state = { name: '', phone: '', when: '', honey: '', status: '', error: '' };
+  /* Opened from any screen (owner 12-23: "make a contact us or book a visit button clear on the ui and add a whatsapp
+     field"): the guide waits, and closing the form goes back to where the visitor was, the guide going on if it was. */
+  const showVisit = ({ fromEnd = false } = {}) => {
+    const g = G();
+    const goOn = !fromEnd && !!(g && g.running && (!g.paused || g.resuming));
+    if (goOn) g.pause();
+    const leave = () => {
+      const opener = sheet && sheet.opener;
+      closeSheet();
+      if (fromEnd) { showEnd(); return; }
+      if (usingKeys) { if (visible(opener)) opener.focus({ preventScroll: true }); else keepFocus(); }
+      if (goOn && g.running && g.paused) g.resume();
+      paintMid();
+      paintPlanBar();
+    };
+    const state = { name: '', phone: '', whatsapp: '', when: '', ...visitDraft, honey: '', status: '', error: '' };
     let mine = null;
     mine = openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-visit-title');
       if (state.status === 'sent') {
         el.innerHTML = `<h2 id="wx-visit-title">${t('visitTitle')}</h2><p class="wx-msg is-good" role="status">${t('sent')}</p>
           <button class="wx-main" type="button" data-x="done">${t('done')}</button>`;
-        el.querySelector('[data-x="done"]').addEventListener('click', () => { closeSheet(); showEnd(); });
+        el.querySelector('[data-x="done"]').addEventListener('click', leave);
         return;
       }
       el.innerHTML = `<h2 id="wx-visit-title">${t('visitTitle')}</h2><p>${t('visitSub')}</p>
         <form data-x="form" novalidate style="display:flex;flex-direction:column;gap:12px">
           <label class="wx-field">${t('name')}<input name="name" autocomplete="name" required maxlength="80" value=""></label>
+          <div class="wx-numbers">
           <label class="wx-field">${t('phone')}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" dir="ltr" value=""></label>
+          <label class="wx-field"><span>${t('whatsappNumber')} <small>${t('optional')}</small></span><input name="whatsapp" type="tel" inputmode="tel" autocomplete="off" maxlength="20" dir="ltr" value=""></label>
+          </div>
           <fieldset class="wx-field wx-when" aria-describedby="wx-visit-msg"><legend>${t('visitWhen')}</legend>
             <div class="wx-when-row">${VISIT_WHEN.map(([key, label]) => `<label><input type="radio" name="when" value="${key}" required><span>${t(label)}</span></label>`).join('')}</div>
           </fieldset>
           <input name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" class="wx-trap">
           <p id="wx-visit-msg" class="wx-msg${state.status === 'failed' || state.error ? ' is-bad' : ''}" data-x="msg" role="status" aria-live="polite" tabindex="-1">${state.error || (state.status === 'failed' ? (hasContact() ? t('failedContact') : t('failed')) : '')}</p>
-          ${state.status === 'failed' ? contactLinks(state) : ''}
+          ${state.status === 'failed' ? callLink() : ''}
           <button class="wx-main" type="submit" data-x="send">${state.status === 'failed' ? t('retry') : t('send')}</button>
+          ${whatsappButton()}
           <button class="wx-text" type="button" data-x="cancel">${t('cancel')}</button>
         </form>`;
+      whatsappSoon(el.querySelector('[data-x="wa"]'));
       const form = el.querySelector('[data-x="form"]');
       form.elements.name.value = state.name;
       form.elements.phone.value = state.phone;
+      form.elements.whatsapp.value = state.whatsapp;
       form.elements.when.value = state.when;
       const sendBtn = el.querySelector('[data-x="send"]');
       const sendText = sendBtn.textContent;
@@ -2253,25 +2395,39 @@
       };
       let sending = false;
       countDown();
+      form.addEventListener('input', (event) => {
+        /* English digits as they are typed or filled in, on an Arabic keyboard too (owner 12-23: "force english numbers") */
+        const box = event.target;
+        if (box.type === 'tel' && plainDigits(box.value) !== box.value) {
+          const at = box.selectionStart;
+          box.value = plainDigits(box.value);
+          if (at != null) box.setSelectionRange(at, at);
+        }
+        visitDraft = { name: form.elements.name.value, phone: form.elements.phone.value, whatsapp: form.elements.whatsapp.value, when: form.elements.when.value };
+      });
       form.addEventListener('change', () => { form.querySelector('.wx-when').removeAttribute('data-bad'); });
       if (state.status === 'failed') setTimeout(() => { const m = el.querySelector('[data-x="msg"]'); if (m) m.focus({ preventScroll: true }); }, 80);
-      el.querySelector('[data-x="cancel"]').addEventListener('click', () => { closeSheet(); showEnd(); });
+      el.querySelector('[data-x="cancel"]').addEventListener('click', leave);
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (sending || visitWait() > 0) return;
         state.name = form.elements.name.value.trim();
         state.phone = plainDigits(form.elements.phone.value.trim());
+        state.whatsapp = plainDigits(form.elements.whatsapp.value.trim());
         state.when = form.elements.when.value;
         state.honey = form.elements.website.value;
-        const digits = state.phone.replace(/\D/g, '');
-        const phoneOk = digits.length >= 8 && digits.length <= 15 && /^[+\d\s().-]+$/.test(state.phone);
+        const isNumber = (text) => { const digits = text.replace(/\D/g, ''); return digits.length >= 8 && digits.length <= 15 && /^[+\d\s().-]+$/.test(text); };
+        const phoneOk = isNumber(state.phone);
+        const whatsappOk = !state.whatsapp || isNumber(state.whatsapp);
         form.elements.name.setAttribute('aria-invalid', String(!state.name));
         form.elements.phone.setAttribute('aria-invalid', String(!phoneOk));
+        form.elements.whatsapp.setAttribute('aria-invalid', String(!whatsappOk));
         form.querySelector('.wx-when').toggleAttribute('data-bad', !state.when);
         const msg = el.querySelector('[data-x="msg"]');
         const wrong = (text, field) => { msg.textContent = text; msg.className = 'wx-msg is-bad'; field.focus(); };
         if (!state.name) { wrong(t('needName'), form.elements.name); return; }
         if (!phoneOk) { wrong(t('needPhone'), form.elements.phone); return; }
+        if (!whatsappOk) { wrong(t('needWhatsapp'), form.elements.whatsapp); return; }
         if (!state.when) { wrong(t('needWhen'), form.elements.when[0]); return; }
         sending = true;
         visitAt = Date.now();
@@ -2282,10 +2438,16 @@
         let ok = false;
         try { ok = await sendVisit(state); } catch (error) { ok = false; }
         state.status = ok ? 'sent' : 'failed';
-        if (sheet === mine) sheet.paint();
+        if (ok) visitDraft = null;
+        if (sheet === mine) {
+          sheet.paint();
+          if (ok) { el.tabIndex = -1; el.style.outline = 'none'; el.focus({ preventScroll: true }); }
+        }
       });
     });
+    mine.leave = leave;
   };
+  [$.bookRest, $.bookPlan, $.bookRoom].forEach((b) => b.addEventListener('click', () => { closeMenu(); closeDetails(false); showVisit(); }));
   const welcomeBack = (last) => {
     openSheet((el) => {
       el.setAttribute('aria-labelledby', 'wx-welcome-title');
@@ -2415,7 +2577,7 @@
     if (menuOpen) { closeMenu(true); return true; }
     if (detailsOpen) { closeDetails(true); return true; }
     if (imagesOpen) { closeImages(); return true; }
-    if (sheet) { closeSheet(); return true; }
+    if (sheet) { (sheet.leave || closeSheet)(); return true; }
     if (screen === 'plan' && planCtx.back) { returnBack(); return true; }
     /* Out of a floor's plan to the house at the rest view. */
     if (screen === 'plan' && !rising) { const h = H(); if (h && !h.busy && h.mode === 'floor') { const g = G(); if (g && g.running) g.stop(); h.exitFloor(); return true; } }
@@ -2612,6 +2774,18 @@
      doesn't work"). A trackpad pinch comes as ctrl + wheel: pinch open = in, pinch closed = out, everywhere (the plan's own zoom is its + and - buttons). Was: on the plan it zoomed until the plan was at its
      smallest, then a further pinch closed steps out; anywhere else, pinch open = in, pinch closed = out. The browser's own
      page zoom is kept off. */
+  /* In a room: up (or pinched open) zooms into the picture at the pointer, down zooms back out; once it is at its own size, a
+     new scroll down pulls the way out to the plan (2026-12-23). A scroll that began zoomed in never pulls. */
+  const roomWheel = (event, dy, rate, pullDy) => {
+    if (pull > 0) { pullBy(pullDy); return; }
+    if (!W() || !canPull()) return;
+    if (dy < 0 || gestureZoom > 1.01 || W().zoom > 1.01) {
+      if (dy < 0) gestureZoom = 2;
+      W().zoomBy(Math.exp(-dy * rate), event.clientX, event.clientY);
+      return;
+    }
+    if (dy > 0) pullBy(pullDy);
+  };
   let lastWheel = 0;
   window.addEventListener('wheel', (event) => {
     if (event.ctrlKey) event.preventDefault();
@@ -2621,7 +2795,7 @@
     const gap = now - lastWheel;
     lastWheel = now;
     const dy = event.deltaY * (event.deltaMode === 1 ? 33 : 1);
-    if (gap > 250) gestureZoom = pv && screen === 'plan' ? pv.zoom : 1;
+    if (gap > 250) gestureZoom = pv && screen === 'plan' ? pv.zoom : (screen === 'room' && W() && W().zoom) || 1;
     if (acting || now < wheelUntil) { if (gap > 250) wheelUntil = 0; else { wheelSum = 0; pinchSum = 0; return; } }
     if (event.ctrlKey) {
       /* a trackpad pinch is small in wheel terms (a gentle pinch is under 10), so a little is enough (owner 12-17: "pinch
@@ -2632,8 +2806,8 @@
         pullBy(dy);
         return;
       }
-      /* in a room, pinched closed pulls the way out to the plan */
-      if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy); return; }
+      /* in a room the pinch zooms the picture; pinched closed at its own size, it pulls the way out to the plan */
+      if (screen === 'room') { roomWheel(event, clamp(dy, -40, 40), 0.015, dy); return; }
       pinchSum += dy;
       if (Math.abs(pinchSum) < 4) return;
       const into = pinchSum < 0;
@@ -2648,7 +2822,7 @@
       pullBy(dy * 0.8);
       return;
     }
-    if (screen === 'room') { if (dy > 0 || pull > 0) pullBy(dy * 0.8); return; }
+    if (screen === 'room') { roomWheel(event, clamp(dy, -120, 120), 0.0022, dy * 0.8); return; }
     wheelSum += dy;
     if (Math.abs(wheelSum) < 36) return;
     const into = wheelSum < 0;
@@ -2656,29 +2830,59 @@
     wheelUntil = now + 100000;
     wheelStep(into);
   }, { passive: false });
-  /* Two fingers drawn together in a room pull the way out to the floor's plan, as on the plan itself: let go once the ring
-     is full to leave, before that it springs back. Fingers that began close together need less travel. */
-  let pinchFrom = null;
-  const fingerGap = (list) => Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY);
+  /* Two fingers in a room: spread, they zoom into the picture, and together they zoom back out (2026-12-23, owner: "restore the
+     zoom on all platforms in the panoramas"). With the picture at its own size, fingers drawn together pull the way out to
+     the floor's plan, as on the plan itself: let go once the ring is full to leave, before that it springs back; a pinch
+     that has zoomed never pulls. Fingers that began close together need less travel. */
+  let pinch = null;
+  const pinchBegin = (gap, x, y) => {
+    pinch = null;
+    if (screen !== 'room' || !canPull() || !W()) return;
+    const start = W().zoomStart(x, y);
+    if (!start) return;
+    pinch = { gap: Math.max(10, gap), start, zoomed: start.zoom > 1.01 };
+    W().pullBack(0);
+  };
+  const pinchMove = (gap, x, y) => {
+    if (!pinch || screen !== 'room' || !canPull()) return;
+    const scale = gap / pinch.gap;
+    if (pinch.zoomed || scale >= 1) {
+      if (pull > 0) pullSet(0);
+      if (pinch.start.zoom * scale > 1.08) pinch.zoomed = true;
+      W().zoomMove(pinch.start, scale, x, y);
+      return;
+    }
+    if (W().zoom > 1) W().zoomMove(pinch.start, 1, x, y);
+    pullSet((pinch.gap - gap) * Math.max(0.9, PULL / (0.6 * pinch.gap)));
+  };
+  const pinchDone = (leave) => {
+    if (!pinch) return;
+    pinch = null;
+    if (pull > 0) pullRelease(leave);
+  };
+  const fingers = (list) => [
+    Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY),
+    (list[0].clientX + list[1].clientX) / 2,
+    (list[0].clientY + list[1].clientY) / 2,
+  ];
   document.addEventListener('touchstart', (event) => {
-    if (pinchFrom !== null) { pinchFrom = null; pullRelease(false); }
-    if (event.touches.length !== 2 || screen !== 'room' || !canPull()) return;
-    pinchFrom = fingerGap(event.touches);
-    if (W()) W().pullBack(0);
+    pinchDone(false);
+    if (event.touches.length === 2) pinchBegin(...fingers(event.touches));
   }, { capture: true, passive: true });
   document.addEventListener('touchmove', (event) => {
-    if (pinchFrom === null || event.touches.length !== 2 || screen !== 'room') return;
-    const gap = fingerGap(event.touches);
-    if (gap > pinchFrom) pinchFrom = gap;
-    pullSet((pinchFrom - gap) * Math.max(0.9, PULL / (0.6 * pinchFrom)));
+    if (event.touches.length === 2) pinchMove(...fingers(event.touches));
   }, { capture: true, passive: true });
-  const pinchEnd = (event) => {
-    if (pinchFrom === null || event.touches.length >= 2) return;
-    pinchFrom = null;
-    pullRelease(event.type === 'touchend');
-  };
+  const pinchEnd = (event) => { if (event.touches.length < 2) pinchDone(event.type === 'touchend'); };
   document.addEventListener('touchend', pinchEnd, { capture: true, passive: true });
   document.addEventListener('touchcancel', pinchEnd, { capture: true, passive: true });
+  /* Safari on a Mac sends a trackpad pinch as gesture events, not as ctrl + wheel (an iPhone sends them beside its touches,
+     where they are not needed). */
+  if (!(window.SiteTouch && SiteTouch.touch)) {
+    const GAP = 300;
+    document.addEventListener('gesturestart', (event) => { if (screen !== 'room') return; event.preventDefault(); pinchDone(false); pinchBegin(GAP, event.clientX, event.clientY); }, { passive: false });
+    document.addEventListener('gesturechange', (event) => { if (!pinch) return; event.preventDefault(); pinchMove(GAP * event.scale, event.clientX, event.clientY); }, { passive: false });
+    document.addEventListener('gestureend', (event) => { if (!pinch) return; event.preventDefault(); pinchDone(true); }, { passive: false });
+  }
 
   /* The doorways between stops are back (2026-12-17, owner: "keep the way i could move in the site"): in a room the
      visitor can go through any doorway; doing so ends the guide's run, and Next picks it up from the room reached. */

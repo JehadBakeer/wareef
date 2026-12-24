@@ -408,11 +408,11 @@
     $.settings.innerHTML = `<h3>${ar() ? 'الإعدادات' : 'Settings'}</h3>`
       + switchRow('pics', ar() ? 'صور الغرف أثناء الجولة' : 'Pictures in the tour', !(g && g.skipPictures))
       + `<div class="wx-set-speed"><span>${ar() ? 'سرعة المرشد' : 'Guide speed'}</span><div>${SPEEDS.map((v) => `<button type="button" data-speed="${v}" class="${Math.abs(v - sp) < 0.01 ? 'is-on' : ''}" aria-pressed="${Math.abs(v - sp) < 0.01}">${ar() ? num(v) : v}×</button>`).join('')}</div></div>`
-      + `<div class="wx-set-speed"><span>${ar() ? 'الجودة' : 'Quality'}</span><div>${qualityButtons()}</div></div>`;
+      + `<div class="wx-set-speed wx-set-quality"><span>${ar() ? 'الجودة' : 'Quality'}</span><div>${qualityButtons()}</div></div>`;
   };
   /* The quality (2026-12-24, owner: "add the adaptive quality", "also in the settings"): the same choice on the loading page
      and in the settings. Auto follows the line (touch.js SiteNet). */
-  const qualityButtons = () => SiteNet.levels.map((v) => `<button type="button" data-quality="${v}" class="${v === SiteNet.choice ? 'is-on' : ''}" aria-pressed="${v === SiteNet.choice}">${v === 'auto' ? (ar() ? 'تلقائي' : 'Auto') : ar() ? num(v) : v}</button>`).join('');
+  const qualityButtons = () => SiteNet.levels.map((v) => `<button type="button" data-quality="${v}" class="${v === SiteNet.choice ? 'is-on' : ''}" aria-pressed="${v === SiteNet.choice}">${v === 'auto' ? (ar() ? 'تلقائي' : 'Auto') : v === 'max' ? (ar() ? 'الأقصى' : 'Max') : ar() ? num(v) : v}</button>`).join('');
   const paintQuality = () => {
     $.qualityRow.setAttribute('aria-label', ar() ? 'الجودة' : 'Quality');
     $.qualityRow.innerHTML = qualityButtons();

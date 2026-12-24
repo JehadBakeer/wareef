@@ -370,9 +370,18 @@
     })().catch(() => {}); /* the picture on screen stays */
     return sharpening;
   };
-  /* The view is drawn at 1080 lines at full quality, 720 below it, or once the device has shown itself too slow. */
+  /* The view is drawn at 1080 lines at full quality, 720 below it, or once the device has shown itself too slow. At Max it
+     is 1620: through the stops' lens (62 degrees high) an 8192 picture holds about 1570 lines at most, so all of it
+     shows. Auto takes Max on a computer whose window is taller than BIG_SCREEN in real pixels, on a fast line. */
+  const BIG_SCREEN = 1200;
+  let maxTooSlow = false;
+  const drawMax = () => {
+    if (TOUCH || heavy || maxSize < 8192) return false;
+    if (SiteNet.choice !== 'auto') return SiteNet.choice === 'max';
+    return !maxTooSlow && SiteNet.fast && Math.max(innerHeight, (innerWidth * 9) / 16) * (window.devicePixelRatio || 1) > BIG_SCREEN;
+  };
   const sizeCanvas = () => {
-    const h = gl && !heavy && !(SiteNet.choice !== 'auto' && SiteNet.slow) ? 1080 : 720;
+    const h = !gl || heavy || (SiteNet.choice !== 'auto' && SiteNet.slow) ? 720 : drawMax() ? 1620 : 1080;
     if (canvas.height === h) return;
     canvas.width = (h * 16) / 9;
     canvas.height = h;
@@ -393,7 +402,8 @@
     pace.gaps = [];
     pace.bad = slowest > SLOW_FRAME ? pace.bad + 1 : 0;
     if (pace.bad < 2 || SiteNet.choice !== 'auto') return;
-    heavy = true;
+    pace.bad = 0;
+    if (canvas.height > 1080) maxTooSlow = true; else heavy = true; /* one step at a time */
     sizeCanvas();
   };
   window.addEventListener('site-quality', (event) => {
@@ -1003,7 +1013,7 @@
   stage.addEventListener('pointercancel', endDrag);
   stage.addEventListener('pointerleave', () => { if (!drag) { setHot(null); stage.style.cursor = ''; } });
   /* The arrow keys step through the stop's pictures, as on the live site (app.js), and no longer turn the view. */
-  window.addEventListener('resize', redraw);
+  window.addEventListener('resize', () => { if (!busy) sizeCanvas(); redraw(); });
 
   /* ---------- Videos: the moves out of the current stop are loaded ahead, so one starts the moment it is picked. ---------- */
   const videos = new Map();
@@ -1099,6 +1109,7 @@
     zoomRun += 1;
     const stop = tour.rooms[key];
     shown = await SiteWait.on(loadPicture(key));
+    sizeCanvas();
     zoom = 1;
     view.yaw = end ? end.yaw : stop.yaw;
     view.pitch = end ? end.pitch : stop.pitch;

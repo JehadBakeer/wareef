@@ -18,6 +18,8 @@ The choice is on the loading page and in the settings (ui.js), kept in `localSto
 
 One size only: the upright phone films of the first floor and the roof (`flights/phone/*-slow-tall.mp4`, 540 x 960; a sharper one needs a new render), the first picture of the loading page (asked for before the quality is known), and the plan's fog (not shown now).
 
+**Opening a room.** Whatever the quality, a room not yet ready opens in a small copy and is made sharp in place: `shots/2048/`, or on a slower line the first look `shots/1024/` (about 70 KB; the ground floor's are fetched before the house, the others after it).
+
 **Max** is on computers only: the 1080 files, with the room view drawn at 2880 x 1620, about all the detail an 8192 picture holds through a stop's lens. The films and the turning house are as at 1080. Auto takes it by itself when the window is over 1200 real pixels tall (or as wide in 16:9) and the line is fast, and goes back to 1080 if turning is slow.
 
 **Auto** follows the measured line: 480 under 2.5 Mbit/s, 720 under 7, 1080 over 11 (between, it stays as it is). It only picks what comes *first*: a room's sharp picture follows quietly, and so does the house's full copy once the line proves fast. The drawn size is lowered only when the device is slow, never for the line. A level chosen by hand is shown as chosen. If 1080 has already been downloaded, choosing a lower level keeps the house's file and draws it with fewer pixels.
@@ -27,6 +29,7 @@ One size only: the upright phone films of the first floor and the roof (`flights
     # a 360: FLOOR/NAME.jpg is 8192 x 4096
     convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 4096x2048 -quality 90 shots/phone/FLOOR/NAME.jpg
     convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 2048x1024 -quality 84 shots/2048/FLOOR/NAME.jpg
+    convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 1024x512 -quality 78 shots/1024/FLOOR/NAME.jpg
     # a still picture (rooms' images, photos, plans, loading page, house)
     python3 docs/make-copies.py pictures/FLOOR/NAME.jpg
     # a film: every frame kept (the site counts them)

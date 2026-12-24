@@ -661,17 +661,29 @@
     const house = async () => {
       const splat = SiteNet.slow ? HOUSE_LIGHT : HOUSE_FULL;
       houseFrom = splat;
-      const res = await answer(splat.src);
-      const reader = res.body.getReader();
       const pieces = [];
       let got = 0;
-      for (;;) {
+      /* Unless the line is fast, asked for in pieces of HOUSE_PIECE: a download only left unread keeps coming in for a while
+         and takes the line from the room being opened (2026-12-24, a phone at 480). A server that knows no pieces sends
+         the whole. */
+      const HOUSE_PIECE = 384 * 1024;
+      const inPieces = SiteNet.mbps !== null && SiteNet.mbps < 20;
+      for (let total = Infinity; got < total;) {
         await SiteNet.clear(); /* a room or a film the visitor waits for goes first */
-        const { done, value } = await reader.read();
-        if (done) break;
-        pieces.push(value);
-        got += value.length;
-        tellHouse(0.95 * Math.min(1, got / splat.bytes));
+        const res = await fetch(splat.src, { priority: 'low', headers: inPieces ? { Range: `bytes=${got}-${got + HOUSE_PIECE - 1}` } : {} });
+        if (!res.ok) throw new Error(`${splat.src} ${res.status}`);
+        if (res.status === 206) total = Number((res.headers.get('Content-Range') || '').split('/')[1]);
+        if (res.status === 206 ? !(total > 0) : got) throw new Error(`${splat.src}: pieces refused`);
+        const reader = res.body.getReader();
+        for (;;) {
+          if (res.status !== 206) await SiteNet.clear();
+          const { done, value } = await reader.read();
+          if (done) break;
+          pieces.push(value);
+          got += value.length;
+          tellHouse(0.95 * Math.min(1, got / splat.bytes));
+        }
+        if (res.status !== 206) break;
       }
       return new Blob(pieces).arrayBuffer();
     };
@@ -691,13 +703,15 @@
   const started = new Promise((done) => { if (window.SiteStarted) done(); else window.addEventListener('site-start', done, { once: true }); });
   /* The first floor's film, then the house, then the other films, all from Start on (2026-12-23: nothing of them is
      downloaded for someone who never presses it); they come in while the opening plays. */
+  const firstLooksOf = (level) => { const f = plans && plans.floors.find((item) => item.level === level); return f && window.Walkthrough && Walkthrough.firstLooks ? Walkthrough.firstLooks(f.rooms.map((r) => r.stop).filter(Boolean)) : null; };
   let floorFetch = null;
   const fetchFloors = () => {
     if (floorFetch) return floorFetch;
     const all = Object.values((flights && flights.levels) || {}).flat();
     if (fromFile || !all.length) return [Promise.resolve()];
-    const first = keepFilm(inFilm(all[0]));
-    floorFetch = [first, first.then(afterHouse).then(() => started).then(() => keepFilms([...all.slice(1).map(inFilm), ...all.map(outFilm)]))];
+    /* and the ground floor rooms' first looks (0.5 MB), so a room opens at once even while the house comes in */
+    const first = keepFilm(inFilm(all[0])).then(() => firstLooksOf(0));
+    floorFetch = [first, first.then(afterHouse).then(() => started).then(() => { Walkthrough.firstLooks(); return keepFilms([...all.slice(1).map(inFilm), ...all.map(outFilm)]); })];
     return floorFetch;
   };
   window.addEventListener('site-start', () => fetchFloors(), { once: true });

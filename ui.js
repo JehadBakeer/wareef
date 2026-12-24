@@ -269,8 +269,8 @@
           <button class="wx-mid" type="button" data-el="midRoom"></button>
           <button class="wx-step wx-flip" type="button" data-el="nextBtn">${ICON.next}<span data-t="nextShort"></span></button>
         </div>
-        <span class="wx-sep" data-el="imagesSep" aria-hidden="true" hidden></span>
-        <button class="wx-planbtn wx-imagesbtn" type="button" data-el="imagesBtn" aria-expanded="false" hidden>${ICON.images}<span data-t="images"></span></button>
+        <span class="wx-sep" aria-hidden="true"></span>
+        <button class="wx-planbtn wx-imagesbtn" type="button" data-el="imagesBtn" aria-expanded="false" disabled>${ICON.images}<span data-t="images"></span></button>
       </div>
       <div class="wx-rest" data-el="rest">
         <p class="wx-rest-hint" data-el="restHint"></p>
@@ -642,7 +642,7 @@
   const paintPlanBar = () => {
     const g = G();
     const on = screen === 'plan' && !!(g && g.running) && !sheet;
-    if (root.classList.contains('wx-plan-tour') !== on) { root.classList.toggle('wx-plan-tour', on); if (screen === 'plan') { try { relayout(); } catch (error) { /* not set up yet */ } } }
+    if (root.classList.contains('wx-plan-tour') !== on) { root.classList.toggle('wx-plan-tour', on); if (screen === 'plan') { try { renderFoot(); relayout(); } catch (error) { /* not set up yet */ } } }
   };
   window.addEventListener('guide', (event) => {
     const d = event.detail || {};
@@ -1498,6 +1498,7 @@
   window.addEventListener('site-plan', (event) => {
     const level = event.detail;
     if (!['plan', 'rise', 'room'].includes(screen)) return;
+    root.classList.remove('wx-leaving'); /* a floor opened again before the house was reached (the guide going to another floor) */
     if (!pv) { pv = makeView(level); applyPlan(); }
     else if (pv.level !== level) {
       if (switching) { pv.level = level; }
@@ -1671,7 +1672,9 @@
       main = t('backTo', roomName(back.stop));
       footAction = () => returnBack();
     } else {
-      sheetStyle = true;
+      /* not while the tour's own bar is there: its buttons are hidden then, and the sheet was an empty white card over
+         the plan (visitor test, 2026-12-23) */
+      sheetStyle = !(g && g.running);
       title = floorTitle(level);
       const saved = null; /* no "continue from" (owner 12-17: "remove the memory feature") */
       note = saved ? t('lastHere', roomName(saved.stop)) : t('startFrom', level);
@@ -1810,7 +1813,8 @@
   const shownRoom = () => {
     const w = W();
     const g = G();
-    if (g && g.running && g.part && g.part.stop) return g.part.stop;
+    /* On the way to a stop the room still on screen, so its name changes with the picture (visitor test, 2026-12-23). */
+    if (g && g.running && !g.onWay && g.part && g.part.stop) return g.part.stop;
     return w && w.room;
   };
   const sizeOf = (key) => {
@@ -1849,6 +1853,9 @@
   $.midRoom.addEventListener('click', () => { store.set('wareef-played', true); $.midRoom.classList.remove('is-first', 'is-invite'); });
   const enterRoomScreen = () => {
     setScreen('room');
+    /* The plan's zoom to this room's door is over: left set by the guided tour, it hid every room name on the next plan
+       (visitor test, 2026-12-23). */
+    focusStop = null;
     paintRoom();
     setTimeout(invitePlay, 600);
     const w = W();
@@ -2161,10 +2168,9 @@
     return ((stop && stop.pictures) || []).filter((p) => p && p.file && p.new);
   };
   const paintImagesButton = (key) => {
-    const on = imagesOf(key).length > 0;
-    $.imagesBtn.hidden = !on;
-    $.imagesSep.hidden = !on;
-    $.barRoom.classList.toggle('has-images', on);
+    /* A room without new renders keeps the button, greyed out, so the bar's other buttons never move (visitor test,
+       2026-12-23: Next slid aside upstairs and Pause was pressed instead). */
+    $.imagesBtn.disabled = !imagesOf(key).length;
     if (imagesOpen && key !== imagesRoom) closeImages({ resume: false });
   };
   const paintImageAt = () => {

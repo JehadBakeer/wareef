@@ -596,7 +596,8 @@
   let showsOver = false;
   const paintFact = () => { $.loadFact.textContent = TEXT.landFacts[showAt][ar() ? 0 : 1]; };
   const fetchShow = async (i) => {
-    const src = `landing/${SHOWS[i]}${innerHeight > innerWidth ? '-tall' : ''}.webp`;
+    const file = `landing/${SHOWS[i]}${innerHeight > innerWidth ? '-tall' : ''}.webp`;
+    const src = i ? SiteNet.picture(file) : file; /* the first is already asked for (index.html) */
     const img = new Image();
     img.src = src;
     await img.decode();
@@ -2236,17 +2237,18 @@
       const slide = Object.assign(document.createElement('div'), { className: 'wx-images-slide' });
       const img = Object.assign(document.createElement('img'), { alt: `${t('imagesOf', roomName(key))}, ${t('imageAt', i + 1, list.length)}`, draggable: false });
       img.addEventListener('load', () => img.style.setProperty('--shape', img.naturalWidth / img.naturalHeight));
-      img.src = p.file;
+      SiteNet.show(img, p.file, false);
       slide.append(img);
       return slide;
     }));
     $.imagesThumbs.replaceChildren(...list.map((p, i) => {
       const b = Object.assign(document.createElement('button'), { type: 'button' });
       b.setAttribute('aria-label', t('imageAt', i + 1, list.length));
-      b.append(Object.assign(document.createElement('img'), { src: p.file, alt: '', draggable: false }));
+      b.append(Object.assign(document.createElement('img'), { src: SiteNet.picture(p.file), alt: '', draggable: false }));
       b.addEventListener('click', () => goImage(i));
       return b;
     }));
+    [...$.imagesTrack.querySelectorAll('img')].forEach(SiteNet.sharpen);
     $.images.hidden = false;
     $.imagesTrack.scrollLeft = 0;
     root.classList.add('wx-images-open');

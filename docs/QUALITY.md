@@ -11,8 +11,12 @@ The choice is on the loading page and in the settings (ui.js), kept in `localSto
 | Upright phone films of the drop and the ground floor | `flights/phone/480/` | `flights/phone/light/` | `flights/phone/` |
 | Turning house: file | `splat/orbit-light.sog` | `splat/orbit-light.sog` | `splat/orbit.sog` |
 | Turning house: pixels at most | 854 x 480 | 1280 x 720 | 1920 x 1080 (phone 3 million) |
+| Phone films held sideways, floor switches on phones | `flights/phone/` | `flights/phone/` | `flights/720/` |
+| Room images (الصور), floor plans, the upright phone's house picture | `480/` | `720/` | the original |
+| Room photos on the plan, loading page pictures | `480/` | the original | the original |
+| House picture under the turning house | `ui/house-phone.jpg` | `ui/720/house.jpg` | `ui/house.jpg` (phones the 720 one) |
 
-The other phone films have one size. Plans, room photos and fog have one size.
+One size only: the upright phone films of the first floor and the roof (`flights/phone/*-slow-tall.mp4`, 540 x 960; a sharper one needs a new render), the first picture of the loading page (asked for before the quality is known), and the plan's fog (not shown now).
 
 **Max** is on computers only: the 1080 files, with the room view drawn at 2880 x 1620, about all the detail an 8192 picture holds through a stop's lens. The films and the turning house are as at 1080. Auto takes it by itself when the window is over 1200 real pixels tall (or as wide in 16:9) and the line is fast, and goes back to 1080 if turning is slow.
 
@@ -23,5 +27,7 @@ The other phone films have one size. Plans, room photos and fog have one size.
     # a 360: FLOOR/NAME.jpg is 8192 x 4096
     convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 4096x2048 -quality 90 shots/phone/FLOOR/NAME.jpg
     convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 2048x1024 -quality 84 shots/2048/FLOOR/NAME.jpg
+    # a still picture (rooms' images, photos, plans, loading page, house)
+    python3 docs/make-copies.py pictures/FLOOR/NAME.jpg
     # a film: every frame kept (the site counts them)
     ffmpeg -i flights/NAME.mp4 -an -vf scale=1280:720:flags=lanczos -c:v libx264 -preset slow -crf 25 -g 30 -pix_fmt yuv420p -fps_mode passthrough -movflags +faststart flights/720/NAME.mp4

@@ -597,6 +597,9 @@ html.touch:not(.small) .tour-door::before { width: 9px; height: 9px; }
    fades as the film starts (wx-leaving) and the film opens out of the card (app.js openFlightClip). */
 .stage { transition: background-color 0.3s ease; }
 .wx.wx-going .wx-top, .wx.wx-going .wx-rest { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
+/* the shade under the rest view's buttons goes with them: it stood over the light ground until the film landed */
+.wx-bottom::before { transition: opacity 0.25s ease; }
+.wx.wx-going .wx-bottom::before, .wx[data-screen="rise"] .wx-bottom::before { opacity: 0; }
 .wx.wx-plan-early .wx-plan { opacity: 1; visibility: visible; pointer-events: none; transition: opacity 0.45s ease; }
 .wx.wx-plan-early .wx-rise-title { opacity: 0; visibility: hidden; }
 .wx.wx-plan-early .wx-marks, .wx.wx-plan-early .wx-labels { display: none; }

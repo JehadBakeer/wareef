@@ -225,7 +225,7 @@
       blobs.push(imageNow(key));
       const prev = j ? stops[j - 1] : null;
       tour.links.forEach((link) => { if (link.to === key && link.from === prev) (link.clips || []).forEach((clip) => clip && clip.file && blobs.push(clip.file)); });
-      (stop.pictures || []).forEach((p) => p && p.file && stills.push(p.file));
+      (stop.pictures || []).forEach((p) => p && p.file && stills.push(SiteNet.picture(p.file)));
     });
     return { blobs: [...new Set(blobs.filter(Boolean))], stills: [...new Set(stills)] };
   };

@@ -199,7 +199,7 @@
     if (f) {
       const baked = bakedFills.get(f.level);
       planFill.classList.toggle('baked', !!baked);
-      planFill.style.backgroundImage = `url("${baked || pictureOf(f)}")`;
+      planFill.style.backgroundImage = `url("${baked || SiteNet.picture(pictureOf(f))}")`;
     }
     const o = String(opacity);
     if (planFill.style.opacity !== o) planFill.style.opacity = o;
@@ -211,9 +211,10 @@
      house": only the films were meant). ---------- */
   const houseStill = $('house-still');
   /* A picture put in an img, tried twice: true once the whole of it is in and decoded. */
-  const pictureIn = async (img, src) => {
+  const pictureIn = async (img, file) => {
+    img.dataset.file = file;
     for (let n = 0; n < 2; n += 1) {
-      const ok = await new Promise((done) => { img.onload = () => done(true); img.onerror = () => done(false); img.src = src; });
+      const ok = await new Promise((done) => { img.onload = () => done(true); img.onerror = () => done(false); img.src = SiteNet.picture(file); });
       if (ok) { await img.decode().catch(() => {}); return true; }
       img.removeAttribute('src');
       await wait(800);
@@ -1548,12 +1549,35 @@
   const smallPlan = (f) => !!(f.imageSmall && window.SiteTouch && SiteTouch.small);
   const pictureOf = (f) => (smallPlan(f) ? f.imageSmall : f.image);
   const frameOf = (f) => (smallPlan(f) ? f.frameSmall : f.frame);
+  /* The plan's full picture in place of its lighter copy (SiteNet), or the copy of a quality just chosen. */
+  const planFrom = new Map();
+  const putPlan = (f, img, from) => {
+    planImages.set(f.level, Promise.resolve(img));
+    planFrom.set(f.level, from);
+    if (mode === 'floor' && planFloor === f && !busy) drawPlan();
+  };
+  const sharpenPlan = (f) => SiteNet.follow(pictureOf(f), () => planFrom.has(f.level), (img, from) => putPlan(f, img, from));
+  window.addEventListener('site-quality', (event) => {
+    if (event.detail.by !== 'hand' || !plans) return;
+    plans.floors.filter((f) => planFrom.has(f.level)).forEach(async (f) => {
+      const from = SiteNet.picture(pictureOf(f));
+      if (planFrom.get(f.level) !== from) {
+        const img = new Image();
+        img.src = from;
+        await img.decode().catch(() => null);
+        if (!img.naturalWidth || SiteNet.picture(pictureOf(f)) !== from) return;
+        putPlan(f, img, from);
+      }
+      sharpenPlan(f);
+    });
+  });
   const planImage = (f) => {
     if (!planImages.has(f.level)) {
       const img = new Image();
-      img.src = pictureOf(f);
+      img.src = SiteNet.picture(pictureOf(f));
+      planFrom.set(f.level, img.getAttribute('src'));
       /* Decoded off the page's thread before anything draws it (2026-12-10, smoothness). */
-      planImages.set(f.level, new Promise((done) => { img.onload = () => { img.decode().catch(() => {}).then(() => { bakeFill(f, img); done(img); }); }; img.onerror = () => done(img); }));
+      planImages.set(f.level, new Promise((done) => { img.onload = () => { img.decode().catch(() => {}).then(() => { bakeFill(f, img); done(img); sharpenPlan(f); }); }; img.onerror = () => done(img); }));
     }
     return planImages.get(f.level);
   };
@@ -2159,7 +2183,7 @@
     const opening = stillBox.hidden;
     const back = !opening && (by !== undefined ? by < 0 : i < showing);
     if (!opening) stillUnder.src = stillImage.src;
-    stillImage.src = item.file;
+    SiteNet.show(stillImage, item.file);
     if (stillWait) stillWait();
     stillWait = null;
     if (!stillImage.complete) { stillWait = SiteWait(); stillImage.addEventListener('load', stillWait, { once: true }); stillImage.addEventListener('error', stillWait, { once: true }); }
@@ -2691,7 +2715,7 @@
       const from = SiteNet.film(url);
       const cut = new AbortController();
       let first = null;
-      let judged = from !== url || light === url || SiteNet.choice !== 'auto';
+      let judged = from === light || (from !== url && from === middle) || SiteNet.choice !== 'auto';
       /* another quality chosen on the loading page meanwhile */
       const again = () => { if (SiteNet.choice !== 'auto' && SiteNet.film(url) !== from) cut.abort(); };
       window.addEventListener('site-quality', again);
@@ -2831,7 +2855,7 @@
       window.SiteReady = true;
       window.dispatchEvent(new CustomEvent('site-ready'));
       /* The plans: the ground floor's at Start, the others once the house is in. */
-      started.then(() => planImage(plans.floors.find((f) => f.level === 0))).then(afterHouse).then(() => plans.floors.forEach(planImage));
+      started.then(() => planImage(plans.floors.find((f) => f.level === 0))).then(afterHouse).then(() => { plans.floors.forEach(planImage); SiteNet.sharpen(houseStill); if (tallRestImg) SiteNet.sharpen(tallRestImg); });
       const startHouse = async () => {
         let made = null;
         let drawn = false;

@@ -35,7 +35,7 @@ const SITE = {
       rooms: [
         { name: 'Majlis', rect: [-3.0, 4.5, 1.0, 8.68], eye: [1.6, 5.1], look: [-2.8, 7.9], floor: PORCELAIN, walls: PLASTER, note: 'The guests\' majlis on the street front, with a window onto the central courtyard.' },
         { name: 'Entry', rect: [1.0, 4.5, 2.8, 8.68], eye: [2.0, 8.0], look: [1.6, 1.5], floor: PORCELAIN, walls: PLASTER, note: 'The guest entrance from the front court, opening onto the majlis and the dining room.' },
-        { name: 'Dining', rect: [0.95, -0.4, 4.83, 4.5], eye: [1.35, 4.2], look: [4.3, 0.4], floor: PORCELAIN, walls: PLASTER, note: 'A table for ten beside tall glass onto the central courtyard.' },
+        { name: 'Dining', rect: [0.95, -0.4, 4.83, 4.5], eye: [1.35, 4.2], look: [4.3, 0.4], floor: PORCELAIN, walls: PLASTER, note: 'A table for eight beside tall glass onto the central courtyard.' },
         { name: 'Family Living', rect: [-3.0, -5.3, 2.2, -0.4], eye: [0.9, -0.9], look: [-2.8, -5.0], floor: PORCELAIN, walls: PLASTER, note: 'The family room, with glass onto the courtyard on one side and a window onto the rear garden on the other.' },
         { name: 'Kitchen', rect: [0.95, -12.85, 4.83, -7.15], eye: [1.45, -7.55], look: [4.5, -11.6], floor: PORCELAIN, walls: PLASTER, note: 'A kitchen with an island, at the back of the house beside the rear garden.' },
       ],
@@ -50,7 +50,7 @@ const SITE = {
         { name: 'Service Bath', rect: [3.6, -14.85, 4.83, -12.95], eye: [3.8, -13.9], look: [4.7, -14.5], floor: MATT_PORCELAIN, walls: PLASTER, note: 'The service room\'s bathroom.' },
         { name: 'Guard Room', rect: [2.9, 12.0, 4.75, 14.8], eye: [3.1, 13.9], look: [4.5, 12.4], floor: PORCELAIN, walls: PLASTER, note: 'A guard room at the street gate, with its own door and bathroom.' },
         { name: 'Guard Bath', rect: [3.0, 10.67, 4.75, 11.8], eye: [3.2, 11.6], look: [4.5, 11], floor: MATT_PORCELAIN, walls: PLASTER, note: 'The guard room\'s bathroom.' },
-        { name: 'Rear Garden', rect: [-4.8, -14.85, 0.85, -5.3], eye: [-0.2, -7.8], look: [-4.0, -14.0], floor: PAVING, walls: LIMESTONE, open: true, note: 'A walled garden behind the house, with seating, a palm and olive trees.' },
+        { name: 'Rear Garden', rect: [-4.8, -14.85, 0.85, -5.3], eye: [-0.2, -7.8], look: [-4.0, -14.0], floor: PAVING, walls: LIMESTONE, open: true, note: 'A walled garden behind the house, with seating under a pergola and planted beds along the walls.' },
         { name: 'Side Path', rect: [-4.85, -5.3, -3.05, 8.7], eye: [-3.9, 0], look: [-3.9, -5], noSize: true, floor: PAVING, walls: LIMESTONE, open: true, note: 'The path along the side of the house, from the front court to the rear garden.' },
         { name: 'Parking Court', rect: [-4.85, 8.7, 2.8, 15.0], eye: [-1, 12], look: [-4, 9.5], floor: PAVING, walls: LIMESTONE, open: true, note: 'The front court behind the street gates, with parking and the path to the guest entrance.' },
       ],

@@ -20,7 +20,7 @@
   /* [picture, scene EN, scene AR, big figure, line EN, line AR] */
   const SCENES = [
     ['street', 'The street front', 'واجهة الشارع', '364', 'm² built over two floors and a roof annex', 'م² مسطح بناء على دورين وملحق علوي'],
-    ['dining', 'The dining room', 'غرفة الطعام', '10', 'seats beside tall glass onto the courtyard', 'مقاعد بجوار زجاج طويل يطل على الفناء'],
+    ['dining', 'The dining room', 'غرفة الطعام', '8', 'seats beside tall glass onto the courtyard', 'مقاعد بجوار زجاج طويل يطل على الفناء'],
     ['roof', 'The roof terrace', 'التراس العلوي', '4', 'bedrooms, plus a roof majlis with its terrace', 'غرف نوم، ومجلس علوي مع تراسه'],
   ];
   const SCENE_MS = 4800;

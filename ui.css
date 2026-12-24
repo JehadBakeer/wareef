@@ -496,7 +496,7 @@ html.touch .wx-load-device { display: none; } /* real touch devices, and inside 
 .wx.wx-plan-tour[data-screen="plan"] .wx-bar-room { display: flex; pointer-events: auto; }
 .wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-planbtn, .wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-sep { display: none; }
 .wx.wx-plan-tour[data-screen="plan"] .wx-bar-room { width: auto; padding: 0 18px; }
-.wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-room-ctrls { gap: 18px; }
+.wx.wx-plan-tour[data-screen="plan"] .wx-bar-room .wx-room-ctrls { gap: var(--ctrl-gap); }
 .wx.wx-plan-tour[data-screen="plan"] .wx-progress { display: none; }
 .wx.wx-plan-tour .wx-plan-foot [data-el="footMain"], .wx.wx-plan-tour .wx-plan-foot [data-el="footNote"], .wx.wx-plan-tour .wx-plan-foot [data-el="footAlt"] { visibility: hidden; }
 
@@ -643,11 +643,12 @@ html.small .wx .wx-plan .wx-tabs button { min-height: 38px; }
 .wx .wx-housebtn, .wx.wx-cardpad .wx-housebtn { min-height: 36px; padding: 0 13px; font-size: 13px; color: #24343c; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
 .wx.wx-cardpad .wx-housebtn.is-gutter { min-height: 44px; padding: 6px 8px; font-size: 11px; }
 @media (hover: hover) { .wx .wx-housebtn:hover { background: #24343c; color: #fff; } }
-.wx .wx-zoom, .wx.wx-cardpad .wx-zoom { height: 38px; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
+/* Whole plan and the zoom are solid with darker signs (2026-12-23, visitor test: "very faint and easy to miss"), the same size. */
+.wx .wx-zoom, .wx.wx-cardpad .wx-zoom { height: 38px; color: #24343c; background: #fbf4eb; box-shadow: 0 2px 8px rgba(36, 52, 60, 0.24); }
 .wx .wx-zoom button { height: 38px; width: 44px; }
-.wx .wx-zoom button svg { width: 15px; height: 15px; }
+.wx .wx-zoom button svg { width: 17px; height: 17px; stroke-width: 2.8; }
 .wx .wx-zoom button + button { border-inline-start-color: rgba(36, 52, 60, 0.16); }
-.wx .wx-whole, .wx.wx-cardpad .wx-whole { min-height: 38px; padding: 0 14px; font-size: 12.5px; background: rgba(251, 244, 235, 0.74); box-shadow: none; }
+.wx .wx-whole, .wx.wx-cardpad .wx-whole { min-height: 38px; padding: 0 14px; font-size: 12.5px; font-weight: 800; background: #fbf4eb; box-shadow: 0 2px 8px rgba(36, 52, 60, 0.24); }
 /* the start point and its name, and the tour button under the plan, quieter with the rest */
 .wx .wx-marks [data-el="ring"] { r: 10px; stroke-width: 1.5px; fill: rgba(36, 52, 60, 0.1); }
 .wx .wx-marks [data-el="dot"] { r: 5px; stroke-width: 2px; }
@@ -659,6 +660,14 @@ html.small .wx .wx-plan > [data-el="markLabel"] { min-height: 15px !important; p
 
 /* ---------- The room's images (2026-12-22, owner): the bar's button, and the images over a blurred view of the room. On a
    phone the plan's and the images' names go under their icons, so the bar fits. ---------- */
+.wx-imagesbtn[disabled] { opacity: 0.35; cursor: default; background: none; }
+/* The bar's two ends are equally wide and its middle buttons a set distance apart, so Back, play and Next stay in one
+   place in every room and on the plan during the tour (2026-12-23, visitor test). */
+.wx { --ctrl-gap: 18px; }
+html.small .wx { --ctrl-gap: clamp(0px, (100vw - 362px) * 0.3, 18px); }
+html.small .wx-bar-room { padding: 0 6px; }
+.wx-bar-room .wx-planbtn { justify-content: center; min-width: 112px; }
+.wx-bar-room .wx-room-ctrls { justify-content: center; gap: var(--ctrl-gap); }
 .wx-images-open .wx-imagesbtn { background: rgba(255, 255, 255, 0.18); }
 .wx-images { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: auto; background: rgba(43, 38, 33, 0.66); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); padding: calc(12px + var(--safe-t)) 0 calc(var(--bar-h) + 30px + var(--safe-b)); animation: wx-images-in 0.28s ease-out; }
 @keyframes wx-images-in { from { opacity: 0; } to { opacity: 1; } }
@@ -676,9 +685,9 @@ html.small .wx .wx-plan > [data-el="markLabel"] { min-height: 15px !important; p
 @media (hover: hover) { .wx-images-thumbs button:hover { opacity: 1; } }
 .wx-images-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .wx.wx-images-open .wx-roomtop, .wx.wx-images-open .wx-progress, .wx.wx-images-open .wx-caption, .wx.wx-images-open .wx-hintline { opacity: 0; visibility: hidden; pointer-events: none; }
-html.small .wx-bar-room.has-images .wx-planbtn { flex-direction: column; justify-content: center; gap: 2px; min-width: 54px; height: 58px; padding: 0 4px; border-radius: 18px; font-size: 12px; line-height: 1.2; }
-html.small .wx-bar-room.has-images .wx-planbtn span { display: inline; }
-html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
+html.small .wx-bar-room .wx-planbtn { flex-direction: column; justify-content: center; gap: 2px; min-width: 54px; height: 58px; padding: 0 4px; border-radius: 18px; font-size: 12px; line-height: 1.2; }
+html.small .wx-bar-room .wx-planbtn span { display: inline; }
+html.small .wx-bar-room .wx-sep { margin-inline: 2px; }
 @media (min-width: 720px) and (min-height: 560px) {
   .wx-images { padding-top: calc(16px + var(--safe-t)); padding-bottom: calc(var(--bar-h) + 42px + var(--safe-b)); }
   .wx-images-head h2 { font-size: 26px; }
@@ -690,12 +699,12 @@ html.small .wx-bar-room.has-images .wx-sep { margin-inline: 2px; }
   .wx-images-track { margin: 4px 0; }
   .wx-images-thumbs { padding-block: 3px; }
   .wx-images-thumbs button { width: 54px; height: 32px; border-radius: 8px; }
-  html.small .wx-bar-room.has-images .wx-planbtn { height: 52px; font-size: 11px; }
+  html.small .wx-bar-room .wx-planbtn { height: 52px; font-size: 11px; }
 }
-@media (max-width: 340px) {
-  html.small .wx-bar-room.has-images { gap: 2px; }
-  html.small .wx-bar-room.has-images .wx-step { min-width: 46px; padding: 0; }
-  html.small .wx-bar-room.has-images .wx-planbtn { min-width: 46px; padding: 0 2px; }
+@media (max-width: 359px) {
+  html.small .wx-bar-room { gap: 2px; }
+  html.small .wx-bar-room .wx-step { min-width: 46px; padding: 0; }
+  html.small .wx-bar-room .wx-planbtn { min-width: 46px; padding: 0 2px; }
 }
 
 /* ---------- Book a visit (2026-12-23, owner: "make a contact us or book a visit button clear on the ui"): warm white, the

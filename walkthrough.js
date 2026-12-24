@@ -1102,7 +1102,9 @@
   };
 
   /* ---------- Going from stop to stop. ---------- */
-  const arrive = async (key, end) => {
+  /* `facing` ({ yaw, pitch }): the direction the visitor was looking, kept in the new stop (go, below); without it the stop
+     opens on `end`, or on its own view. */
+  const arrive = async (key, end, facing = null) => {
     room = key;
     if (REAL_CAMERAS[key] && !realReady) checkReal();
     give = 1;
@@ -1115,6 +1117,10 @@
     view.pitch = end ? end.pitch : stop.pitch;
     view.fov = end ? end.fov : stop.fov;
     restPitch = view.pitch;
+    if (facing) {
+      view.yaw = clampYaw(facing.yaw);
+      if (facing.pitch != null) view.pitch = reach(restPitch, clampPitch(facing.pitch), (p) => overflow(view.yaw, p));
+    }
     stage.classList.toggle('fixed', limits().fixed);
     draw();
     /* the rooms-ahead window moves with the visitor (PERFORMANCE PHASE 01) */
@@ -1125,7 +1131,15 @@
   /* The video made from the start angle nearest a view's yaw. */
   const clipFor = (link, yaw) => link.clips.reduce((best, item) => (Math.abs(wrap(item.startYaw - yaw)) < Math.abs(wrap(best.startYaw - yaw)) ? item : best));
 
-  const go = (link) => goPath([link]);
+  /* Through a doorway the visitor pressed, the next stop opens facing the way they were already looking (2026-12-24, owner:
+     "make the angel that im looking it the same across rooms when moves are disabled"). Every stop's yaw is measured from
+     the same direction of the house (+z, the street), so the same yaw is the same way round in every picture; a new picture
+     needs its range.left set to match. By the stairs only the yaw is kept: their ways are pressed looking far down or up.
+     The guided tour (travel) keeps the views its words were written for. */
+  const go = (link) => {
+    const stairs = Math.abs(tour.rooms[link.from].eye[1] - tour.rooms[link.to].eye[1]) > 1;
+    return goPath([link], { yaw: view.yaw, pitch: stairs ? null : view.pitch });
+  };
 
   /* Next pressed during a move (2026-12-22, owner: "if it's pressed during an animation skip to the next spot"): the trip
      under way is cut short and the visitor stands at its last stop. */
@@ -1280,20 +1294,20 @@
   };
 
   /* A film cut short: to its stop at once, with a quick dip, on the view it would have landed on. */
-  const landAt = async (link) => {
+  const landAt = async (link, facing) => {
     await SiteWait.on(loadPicture(link.to)).catch(() => {});
     const layers = [canvas, ...videos.values()];
     layers.forEach((el) => { el.style.transition = 'opacity 0.18s ease'; el.style.opacity = '0'; });
     await new Promise((done) => setTimeout(done, 190));
     motion = null;
     videos.forEach((video) => { video.pause(); video.playbackRate = 1; video.classList.remove('on', 'flat'); video.style.transition = ''; video.style.opacity = ''; });
-    await arrive(link.to, link.end);
+    await arrive(link.to, link.end, facing);
     canvas.style.opacity = '1';
     setTimeout(() => { canvas.style.transition = ''; }, 220);
   };
   /* Every way between rooms is a quick fade, on all floors (2026-12-23, owner: "remove the moves from the site", "make
-     transintioning through the rooms a fade"). The view on screen melts straight into the next stop, on the view its film
-     used to land on; the old view is held as a copy over the canvas and fades. The films (moves/) are off the site: they
+     transintioning through the rooms a fade"). The view on screen melts straight into the next stop, facing the same way
+     (go, above) or, in the guided tour, on the view its film used to land on; the old view is held as a copy over the canvas and fades. The films (moves/) are off the site: they
      are in the owner's backup "with moves" and in git at 88bd854. tour.json still lists them, unread; playMove stays for
      a film added later (put its folder back and take out the line that empties link.clips below). */
   /* One way (2026-12-22, owner: "bedrooms that are not the primary have no going back to the hall"): these bedrooms show no
@@ -1301,7 +1315,7 @@
   const ONE_WAY = ['bed02', 'bed03', 'bed04'];
   const noButton = (link) => link.to === 'upperhall' && ONE_WAY.includes(link.from);
   const FADE_MS = 450;
-  const fadeTo = async (link, asked) => {
+  const fadeTo = async (link, asked, facing) => {
     await SiteWait.on(loadPicture(link.to));
     draw();
     const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
@@ -1309,7 +1323,7 @@
     copy.getContext('2d').drawImage(canvas, 0, 0);
     canvas.after(copy);
     try {
-      await arrive(link.to, link.end);
+      await arrive(link.to, link.end, facing);
       /* Phones and tablets put the new picture on screen a few frames after it is drawn (as at the end of a film). */
       for (let i = 0; i < (TOUCH ? 4 : 1); i += 1) await frame();
       SiteTimes.room(link.to, asked);
@@ -1320,7 +1334,7 @@
     }
   };
   /* A move, or a trip through several stops (the guided tour's), which goes straight to its last stop. */
-  const goPath = async (path) => {
+  const goPath = async (path, facing = null) => {
     if (busy || !path.length) return;
     const asked = performance.now();
     busy = true;
@@ -1334,10 +1348,10 @@
     const link = path[path.length - 1];
     try {
       if (path.length === 1 && link.clips.length) await playMove(link);
-      else await fadeTo(link, asked);
+      else await fadeTo(link, asked, facing);
     } catch (error) {
       if (error !== CUT) console.warn(error);
-      await landAt(link);
+      await landAt(link, facing);
     }
     trip = null;
     busy = false;

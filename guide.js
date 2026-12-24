@@ -186,6 +186,7 @@
     }
     return whole.get(file);
   };
+  const linesOf = (part) => [part.walkLine, part.file, ...part.steps.map((s) => s.file)].filter(Boolean);
   let preloading = false;
   const preloadVoices = () => {
     if (preloading) return;
@@ -479,9 +480,12 @@
     }
     if (h.mode === 'show' && W().room === part.from) {
       const keys = part.via || [part.stop];
-      const line = part.walkLine ? say(token, part.walkLine, 0, null, () => hurried) : null;
-      if (line) line.catch(() => {});
-      const went = await W().travel(keys);
+      /* His words for the way start with the move, not while it loads (2026-12-24, owner: "pause the voice to start with
+         the video"). */
+      let line = null;
+      const begin = () => { if (part.walkLine && !line) { line = say(token, part.walkLine, 0, null, () => hurried); line.catch(() => {}); } };
+      if (part.walkLine) fetchWhole(part.walkLine);
+      const went = await W().travel(keys, begin);
       if (line) await line;
       alive(token);
       if (went) return;
@@ -525,6 +529,9 @@
         sync();
         const part = PARTS[i];
         onWay = true;
+        /* the next part's recordings asked for now: in the long list they could still be waiting behind the house when he
+           got there (2026-12-24) */
+        if (PARTS[i + 1] && !one) linesOf(PARTS[i + 1]).forEach((file) => { voiceOf(file); fetchWhole(file); });
         try {
           if (i === index && !continuing) await placeAt(token, part, keepView);
           else await walkTo(token, part, PARTS[i - 1]);
@@ -746,6 +753,8 @@
       return k < 0 ? 0 : (k + partProgress()) / list.length;
     },
     welcome: () => sayAlone('01_opening.mp3', OPENING_CUES),
+    /* its recording asked for ahead of the film it goes with */
+    readyComeWithMe: () => { voiceOf('03_ground_floor_intro.mp3'); fetchWhole('03_ground_floor_intro.mp3'); },
     comeWithMe: () => sayAlone('03_ground_floor_intro.mp3'),
     hush: () => { run += 1; hush(); },
     preload: preloadVoices,

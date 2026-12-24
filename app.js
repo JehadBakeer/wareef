@@ -1207,6 +1207,7 @@
         dissolve,
         onFirst: () => {
           setMode('moving');
+          window.dispatchEvent(new CustomEvent('site-floor-film')); /* the guide's line starts on this (ui.js goGround) */
           /* the 3D house draws nothing more under the film */
           restHouse();
           if (tallIn && !near.item.big) nearTallRest(true, dissolve + 40);
@@ -1720,14 +1721,19 @@
   };
   const setHoverRoom = (entry) => { if (entry && entry !== hoverRoom && window.Sound) Sound.play('hover'); hoverRoom = entry; paintRooms(); if (entry && entry.walkable && planFloor && mode === 'floor') planAhead(planFloor, entry.room.stop); };
   /* On a floor's plan, what it can lead to, loaded quietly once the plan is up: the films to the other floors (kept in
-     memory) and the floor's stop pictures (the files; the stop Walk through this floor starts at, and a room pointed at,
+     memory) and the floor's stop pictures (the files; the guide's first stop on it, and a room pointed at,
      also made ready to show). */
   const planAhead = (f, pointed = null) => {
     if (!tour || !window.Walkthrough || !Walkthrough.preload) return;
     const stops = f.rooms.map((r) => r.stop).filter((key) => key && tour.rooms[key]);
-    const start = f.level === 1 ? 'upperhall' : 'living';
-    const ready = [pointed, stops.includes(start) ? start : tourStopOn(f.level)].filter(Boolean);
-    Walkthrough.preload([...new Set(stops)], [...new Set(ready)]);
+    /* The guide's own order (2026-12-24, owner: "after going over the ground floor the outside takes too long to load"):
+       the stop he goes to from this plan is fetched at once, the others behind it as he reaches them. They came in the
+       plan's order, which has the outside, his first stop, last. */
+    const order = (window.SiteGuide && SiteGuide.stops) || [];
+    const place = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+    stops.sort((a, b) => place(a) - place(b));
+    const first = order.includes(stops[0]) ? stops[0] : tourStopOn(f.level);
+    Walkthrough.preload([...new Set(stops)], [...new Set([pointed, first].filter(Boolean))], pointed ? null : first);
   };
   /* The card opens on the click itself, with no wait for a possible second click (2026-12-09); a second click on the same
      room within DOUBLE_CLICK (on the room or on its card) still goes straight in. With a card open, a click on another

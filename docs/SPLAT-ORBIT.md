@@ -57,8 +57,7 @@ The measured fidelity and performance are in the delivery's `evaluation/`.
   press on Start (since 2026-12-23; they come in while the opening plays). A bar at the rest view (ui.js `paintHouse`) shows how far they are.
 - `splat/orbit-light.sog` is `orbit.sog` without its view-dependent colour (the `shN` files and their entry in meta.json):
   5 MB instead of 9. It is fetched on a slow line (touch.js `SiteNet`). Make it again whenever `orbit.sog` is replaced, and
-  put both sizes in `houseFiles`.
-- On a slow line films come from `flights/phone/`, `flights/phone/light/` (upright, 720 x 1280) and `moves/phone/`: every
-  film replaced in the site needs its copy there replaced too, with the same frames.
+  put both sizes in `HOUSE_LIGHT` / `HOUSE_FULL` (app.js).
+- Which copy of a film, a room picture or the house is loaded: docs/QUALITY.md. A replaced file needs its copies replaced too.
 - The engine file is named `.js`, not `.mjs`: small local servers send `.mjs` as a plain file, which browsers refuse to run as a
   module (2026-12-22, the owner's laptop). If the house cannot be shown, the rest view says so, with a button to try again.

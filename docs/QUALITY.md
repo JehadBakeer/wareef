@@ -1,0 +1,25 @@
+# Quality (Auto / 480 / 720 / 1080)
+
+The choice is on the loading page and in the settings (ui.js), kept in `localStorage 'site-res'`; `SiteNet` in touch.js decides the level. All copies were made from the full files, nothing was rendered.
+
+| | 480 | 720 | 1080 |
+|---|---|---|---|
+| Room 360s, computer | `shots/2048/` (2048 x 1024) | `shots/phone/` (4096 x 2048) | `shots/` (8192 x 4096) |
+| Room 360s, phone | `shots/2048/` | `shots/phone/` | `shots/phone/` |
+| Room view drawn at | 1280 x 720 | 1280 x 720 | 1920 x 1080 |
+| Films, computer | `flights/phone/` | `flights/720/` | `flights/` |
+| Upright phone films of the drop and the ground floor | `flights/phone/480/` | `flights/phone/light/` | `flights/phone/` |
+| Turning house: file | `splat/orbit-light.sog` | `splat/orbit-light.sog` | `splat/orbit.sog` |
+| Turning house: pixels at most | 854 x 480 | 1280 x 720 | 1920 x 1080 (phone 3 million) |
+
+The other phone films have one size. Plans, room photos and fog have one size.
+
+**Auto** follows the measured line: 480 under 2.5 Mbit/s, 720 under 7, 1080 over 11 (between, it stays as it is). It only picks what comes *first*: a room's sharp picture follows quietly, and so does the house's full copy once the line proves fast. The drawn size is lowered only when the device is slow, never for the line. A level chosen by hand is shown as chosen. If 1080 has already been downloaded, choosing a lower level keeps the house's file and draws it with fewer pixels.
+
+**A replaced picture or film needs its copies replaced too.** From the repository's root:
+
+    # a 360: FLOOR/NAME.jpg is 8192 x 4096
+    convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 4096x2048 -quality 90 shots/phone/FLOOR/NAME.jpg
+    convert shots/FLOOR/NAME.jpg -filter Lanczos -resize 2048x1024 -quality 84 shots/2048/FLOOR/NAME.jpg
+    # a film: every frame kept (the site counts them)
+    ffmpeg -i flights/NAME.mp4 -an -vf scale=1280:720:flags=lanczos -c:v libx264 -preset slow -crf 25 -g 30 -pix_fmt yuv420p -fps_mode passthrough -movflags +faststart flights/720/NAME.mp4

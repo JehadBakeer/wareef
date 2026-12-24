@@ -78,7 +78,7 @@ export function paintSky(cam, sky, p, W, H, out) {
  */
 export function createSplatOrbit(o) {
   const { pc, container, camera: cam } = o;
-  const maxPixels = o.maxPixels || 1920 * 1080;
+  let maxPixels = o.maxPixels || 1920 * 1080;
   /* The drawing buffer is the visible part of the frame at native resolution (up to maxPixels) whenever the view stands
      still; while it moves (drag, glide, slow turn) it may be drawn smaller, by `scale`, if the measured frame times call for
      it, and it is back to full size on the first still frame (MOTION_MS after the last move). */
@@ -173,6 +173,14 @@ export function createSplatOrbit(o) {
   function startLoop() { if (!raf && !suspended && !disposed) raf = requestAnimationFrame(tick); }
   function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; last = 0; }
 
+  const loadAsset = async (data) => {
+    const a = new pc.Asset('orbit-splat', 'gsplat', { url: o.splatUrl, ...(data ? { filename: 'orbit.sog', contents: data } : {}) });
+    app.assets.add(a);
+    await new Promise((done, bad) => { a.ready(done); a.once('error', (e) => bad(new Error(String(e)))); app.assets.load(a); });
+    if (a.file) a.file.contents = null; // the packed bytes are not needed once it is up
+    return a;
+  };
+
   const r = {
     kind: 'splat',
     /** loads the engine state and the splat; resolves true when any angle can be shown */
@@ -193,10 +201,7 @@ export function createSplatOrbit(o) {
         // GAMMA_SRGB + TONEMAP_NONE: the gsplat shader writes the trained (display-referred) colours unchanged
         camEntity.addComponent('camera', { fov: cam.fov, horizontalFov: false, nearClip: 0.5, farClip: 4000, clearColor: new pc.Color(0, 0, 0, 0), aspectRatioMode: pc.ASPECT_MANUAL, aspectRatio: 16 / 9, toneMapping: pc.TONEMAP_NONE, gammaCorrection: pc.GAMMA_SRGB });
         app.root.addChild(camEntity);
-        asset = new pc.Asset('orbit-splat', 'gsplat', { url: o.splatUrl, ...(o.splatData ? { filename: 'orbit.sog', contents: o.splatData } : {}) });
-        app.assets.add(asset);
-        await new Promise((done, bad) => { asset.ready(done); asset.once('error', (e) => bad(new Error(String(e)))); app.assets.load(asset); });
-        if (asset.file) asset.file.contents = null; // the packed bytes are not needed once it is up
+        asset = await loadAsset(o.splatData);
         if (disposed) return false;
         splat = new pc.Entity('orbit-splat');
         splat.addComponent('gsplat', { asset });
@@ -227,6 +232,20 @@ export function createSplatOrbit(o) {
     get progress() { return presented; },
     /** the slow turn, in turns per second (0 = still) */
     play(turnsPerSecond) { rate = suspended ? 0 : (turnsPerSecond || 0); if (rate) startLoop(); },
+    /** another cap on the drawing buffer (the quality) */
+    setMaxPixels(n) { if (n === maxPixels) return; maxPixels = n; r.resize(); },
+    /** another copy of the same house in place of the one shown (ArrayBuffer of a .sog); the old one stays if it fails */
+    async replace(data) {
+      if (!ready || disposed || failed) return false;
+      const next = await loadAsset(data);
+      if (disposed || failed) return false;
+      const old = asset;
+      asset = next;
+      splat.gsplat.asset = next;
+      app.assets.remove(old); old.unload();
+      if (!suspended) request();
+      return true;
+    },
     resize() { applySize(); if (ready) { place(p); request(); } },
     /** draw the current angle again (measuring) */
     redraw() { if (ready) request(); },

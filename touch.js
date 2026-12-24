@@ -28,32 +28,65 @@ window.SiteWait = (() => {
   };
   return begin;
 })();
-/* Downloads that follow the connection (2026-12-22, owner: "make the downloads adaptive to the connecton speed").
-   SiteNet.slow is judged from the site's own downloads as they come in, and again with each one: under SLOW Mbit/s the
-   films still to come are fetched as light copies (same frames and timing), over FAST the full ones again. The pictures
-   the visitor stops at (the 360s, the plans) are always the full ones.
-   SiteNet.film(src) gives the copy to fetch now for a film of the site; what is already here is never fetched twice. */
+/* The quality (2026-12-22, owner: "make the downloads adaptive to the connecton speed"; 2026-12-24: "add the adaptive
+   quality", automatic with a menu: Auto / 480 / 720 / 1080, on the loading page and in the settings).
+   SiteNet.level is '480', '720' or '1080'. On Auto it is judged from the site's own downloads as they come in, and again
+   with each one (STEPS, Mbit/s); a level chosen by hand holds whatever the line does, and is kept for the next visit.
+   SiteNet.film(src) gives the copy to fetch now for a film of the site, SiteNet.panos(image) a room picture's copies.
+   On Auto what is already here is never fetched twice, except to be made sharper: a room's lighter picture and the house's
+   lighter copy are followed by the full ones (walkthrough.js sharpen, app.js sharpenHouse). 'site-quality' tells of a
+   change. docs/QUALITY.md: what each level loads. */
 window.SiteNet = (() => {
-  const SLOW = 7;
-  const FAST = 11;
+  const STEPS = { to480: 2.5, from480: 4, to720: 7, from720: 11 };
   const BIG = 100e3; /* smaller files say more about the distance than about the line */
+  const LEVELS = ['480', '720', '1080'];
   const saver = !!(navigator.connection && navigator.connection.saveData);
   const seen = [];
-  const net = { mbps: null, slow: saver };
-  /* The upright phone films with a light copy of their own (flights/phone/light/). */
-  const TALL = /^flights\/phone\/((?:drop|ground-in|ground-out)-tall\.mp4)$/;
-  net.lightOf = (src) => {
-    const tall = TALL.exec(src);
-    if (tall) return `flights/phone/light/${tall[1]}`;
-    if (/^flights\/[^/]+\.mp4$/.test(src)) return src.replace('flights/', 'flights/phone/');
-    if (/^moves\/(?!phone\/).+\.mp4$/.test(src)) return src.replace('moves/', 'moves/phone/');
-    return null;
+  let auto = saver ? '480' : '1080';
+  let choice = 'auto';
+  try { choice = localStorage.getItem('site-res') || 'auto'; } catch (error) { /* private window */ }
+  if (!LEVELS.includes(choice)) choice = 'auto';
+  const net = { mbps: null, saver, levels: ['auto', ...LEVELS] };
+  Object.defineProperties(net, {
+    choice: { get: () => choice },
+    level: { get: () => (choice === 'auto' ? auto : choice) },
+    /* anything under the full quality */
+    slow: { get: () => net.level !== '1080' },
+  });
+  const tell = (was) => { if (net.level !== was) window.dispatchEvent(new CustomEvent('site-quality', { detail: { level: net.level, by: 'line' } })); };
+  net.choose = (level) => {
+    if (level === choice || !net.levels.includes(level)) return;
+    choice = level;
+    try { localStorage.setItem('site-res', level); } catch (error) { /* private window */ }
+    window.dispatchEvent(new CustomEvent('site-quality', { detail: { level: net.level, by: 'hand' } }));
   };
-  net.film = (src) => (net.slow && src && net.lightOf(src)) || src;
+  /* A film's copies, lightest first; the last is the full one. The upright phone films have copies of their own; the
+     other phone films (flights/phone/, 480 lines) are light already. */
+  net.copies = (src) => {
+    const tall = /^flights\/phone\/((?:drop|ground-in|ground-out)-tall\.mp4)$/.exec(src || '');
+    if (tall) return [`flights/phone/480/${tall[1]}`, `flights/phone/light/${tall[1]}`, src];
+    const wide = /^flights\/([^/]+\.mp4)$/.exec(src || '');
+    if (wide) return [`flights/phone/${wide[1]}`, `flights/720/${wide[1]}`, src];
+    return [src, src, src];
+  };
+  net.film = (src) => net.copies(src)[LEVELS.indexOf(net.level)];
+  /* A room picture's copies, lightest first: 2048, 4096 and 8192 across (a phone's full one is the 4096). */
+  net.panos = (image) => {
+    const real = /^photoreal\/([^/]+)$/.exec(image);
+    if (real) return [`shots/2048/photoreal/${real[1]}`, image, image];
+    const shot = /^shots\/(?:phone\/)?([^/]+\/[^/]+)$/.exec(image);
+    if (!shot) return [image, image, image];
+    const phone = `shots/phone/${shot[1]}`;
+    return [`shots/2048/${shot[1]}`, phone, window.SiteTouch && SiteTouch.small ? phone : image];
+  };
   net.judge = (mbps) => {
     net.mbps = mbps;
     if (saver) return;
-    if (mbps < SLOW) net.slow = true; else if (mbps > FAST) net.slow = false;
+    const was = net.level;
+    if (mbps < STEPS.to480) auto = '480';
+    else if (mbps < STEPS.to720) auto = auto === '480' && mbps < STEPS.from480 ? '480' : '720';
+    else if (mbps > STEPS.from720 || auto === '480') auto = mbps > STEPS.from720 ? '1080' : '720';
+    tell(was);
   };
   /* The line's speed over the last few big files: their bytes over the time any of them was coming in (several come at once). */
   const measure = () => {

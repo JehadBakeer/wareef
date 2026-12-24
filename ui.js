@@ -1960,7 +1960,7 @@
   /* The bottom bar draws small while the visitor looks around a room, and comes back once they are still (2026-12-23, owner:
      "when the user is looking around make the hotbar smaller return it when they are idle"). A finger or button still held
      down is still looking; a mouse that goes to the bar brings it back at once; a press on it never moves it. */
-  const LOOK_IDLE = 1100;
+  const LOOK_IDLE = 400; /* 1100 until 2026-12-24, owner: "make the hot bar go back faster" */
   let lookTimer = 0;
   const lookEnd = () => { clearTimeout(lookTimer); root.classList.remove('wx-looking'); };
   const lookWait = () => {

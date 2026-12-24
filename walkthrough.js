@@ -89,6 +89,8 @@
     pictures.clear();
     pictureNeed.clear();
     pictureFrom.clear();
+    pictureDone.clear();
+    spare = null;
     flatTexture.texture = null;
     if (room) loadPicture(room).then((p) => { shown = p; redraw(); }).catch(() => {});
   });
@@ -218,7 +220,7 @@
     const order = guidedOrder();
     const i = Math.max(0, order.indexOf(from));
     const stops = order.slice(i, i + AHEAD_STOPS + 1);
-    const blobs = [];
+    const blobs = stops.map(lightImage); /* the light copies first: a room opens in one */
     const stills = [];
     stops.forEach((key, j) => {
       const stop = tour.rooms[key];
@@ -248,7 +250,7 @@
   const evictFiles = () => {
     if (heldBytes() <= FILE_BUDGET) return;
     const keep = protectedFiles();
-    const old = [...fileSizes.keys()].filter((url) => !keep.has(url)).sort((a, b) => (fileUsed.get(a) || 0) - (fileUsed.get(b) || 0));
+    const old = [...fileSizes.keys()].filter((url) => !keep.has(url) && !url.startsWith('shots/1024/')).sort((a, b) => (fileUsed.get(a) || 0) - (fileUsed.get(b) || 0));
     for (const url of old) {
       if (heldBytes() <= FILE_BUDGET) break;
       files.delete(url);
@@ -278,7 +280,6 @@
         if (gen !== keeper.gen) return;
         try { await fileUrlOf(url, true); } catch (error) { /* a file that will not load is simply loaded when asked for */ }
       }
-      await sharpening; /* the room the visitor looks at made sharp comes before the stills */
       for (const url of stills) {
         if (gen !== keeper.gen) return;
         if (keeper.held.has(url)) continue;
@@ -329,7 +330,7 @@
   let heavy = !PHONE && (navigator.deviceMemory || 8) <= 4;
   const finest = () => (heavy ? 1 : 2);
   const steady = () => Math.min(finest(), ['480', '720', '1080'].indexOf(SiteNet.level));
-  /* The copy to show now: the line's, or on Auto a sharper one if it is already here. */
+  /* The copy to make ready ahead: the line's, or on Auto a sharper one if it is already here. */
   const imageNow = (key) => {
     const copies = SiteNet.panos(fullImage(key));
     if (SiteNet.choice === 'auto') for (let i = finest(); i > steady(); i -= 1) if (fileSizes.has(copies[i])) return copies[i];
@@ -339,36 +340,53 @@
   const imageBest = (key) => SiteNet.panos(fullImage(key))[SiteNet.choice !== 'auto' || SiteNet.saver ? steady() : SiteNet.level === '480' ? Math.min(1, finest()) : finest()];
   /* which copy each picture on the graphics card was made from */
   const pictureFrom = new Map();
-  let sharpening = Promise.resolve();
+  /* keys whose picture is ready on the card */
+  const pictureDone = new Set();
+  /* A room opens at once (2026-12-24, owner, on a phone at 480: "loading the 360 the first time is taking a while"): unless
+     its picture stands ready on the graphics card, it comes up in a small copy, and is made sharp in place a moment later.
+     The small copy is the 2048 one if it is here already or the line is fast, else the first look, 1024 across (about
+     70 KB), which every room has in memory soon after Start (firstLooks). The waits were other downloads sharing the line
+     with the room (the 3D house) and, for an 8192 picture, opening it and handing it to the card. */
+  const firstLook = (key) => SiteNet.panos(fullImage(key))[0].replace('shots/2048/', 'shots/1024/');
+  const lightImage = (key) => SiteNet.panos(fullImage(key))[0];
+  const quickImage = (key) => (fileSizes.has(lightImage(key)) || SiteNet.fast ? lightImage(key) : firstLook(key));
+  /* A sharp picture that was being made ahead when the visitor came in: kept for sharpen, not made twice. */
+  let spare = null;
+  const dropSpare = () => {
+    if (spare && gl) spare.promise.then((p) => { if (p.texture) gl.deleteTexture(p.texture); }).catch(() => {});
+    spare = null;
+  };
   let sharpenRun = 0;
-  /* now: the visitor just chose this quality, so its file goes first; otherwise the ways on come first. */
-  const sharpen = (stopKey, now = false) => {
+  /* The picture on screen made again from the copy `imageOf` names, and put in its place. now: the visitor just chose this
+     quality, so its file goes first. Ends early, leaving things as they are, once the visitor has gone on. */
+  const sharpen = async (stopKey, imageOf, now = false) => {
     const mine = (sharpenRun += 1);
     const off = () => mine !== sharpenRun || room !== stopKey;
-    sharpening = (async () => {
-      if (!gl) return;
-      if (!now) do { await quietFrame(); } while (!off() && (ahead.running || ahead.jobs.length));
-      if (off()) return;
-      const image = now ? imageNow(stopKey) : imageBest(stopKey);
-      const key = realOf(stopKey) ? realOf(stopKey).id : stopKey;
-      if (pictureFrom.get(key) === image) return;
-      await fileOf(image, !now);
-      await quietFrame();
-      if (off()) return;
-      const picture = await makePicture(stopKey, image, true);
-      while (busy && !off()) await frame();
+    if (!gl || off()) return;
+    const image = imageOf(stopKey);
+    const key = realOf(stopKey) ? realOf(stopKey).id : stopKey;
+    if (pictureFrom.get(key) === image) return;
+    const gone = (async () => { while (!off()) await new Promise((done) => setTimeout(done, 150)); })();
+    try {
+      const ready = spare && spare.key === key && spare.image === image ? spare : null;
+      if (ready) spare = null;
+      const making = ready ? ready.promise : (async () => {
+        await fileOf(image, !now);
+        await quietFrame();
+        return off() ? null : makePicture(stopKey, image, true);
+      })();
+      const picture = await Promise.race([making, gone]);
       const old = pictures.get(key);
-      const drop = (p) => { if (p && p.texture && p !== picture) gl.deleteTexture(p.texture); };
-      if (off() || !old || glLost) { drop({ texture: picture.texture }); return; }
+      while (picture && busy && !off()) await frame();
+      if (!picture || off() || !old || glLost) { making.then((p) => { if (p && p.texture) gl.deleteTexture(p.texture); }).catch(() => {}); return; }
       const before = await old;
       if (off() || pictures.get(key) !== old) { gl.deleteTexture(picture.texture); return; }
       pictures.set(key, Promise.resolve(picture));
       pictureFrom.set(key, image);
       shown = picture;
       draw();
-      drop(before);
-    })().catch(() => {}); /* the picture on screen stays */
-    return sharpening;
+      if (before && before.texture) gl.deleteTexture(before.texture);
+    } catch (error) { /* the picture on screen stays */ }
   };
   /* The view is drawn at 1080 lines at full quality, 720 below it, or once the device has shown itself too slow. At Max it
      is 1620: through the stops' lens (62 degrees high) an 8192 picture holds about 1570 lines at most, so all of it
@@ -417,24 +435,36 @@
       pictures.delete(key);
       pictureNeed.delete(key);
       pictureFrom.delete(key);
+      pictureDone.delete(key);
     });
+    dropSpare();
     if (!room) return;
     const stop = room;
-    SiteWait.on(sharpen(stop, true)).then(() => { if (room !== stop || busy) return; prepareNext(); if (keeper.gen) keepAll(); });
+    SiteWait.on(sharpen(stop, imageNow, true)).then(() => { if (room !== stop || busy) return; prepareNext(); if (keeper.gen) keepAll(); });
   });
   const loadPicture = (stopKey, quiet = false) => {
     const real = realOf(stopKey);
     const key = real ? real.id : stopKey;
-    const image = imageNow(stopKey);
+    const image = quiet ? imageNow(stopKey) : quickImage(stopKey);
     /* being readied ahead, wanted now: its file goes first */
     if (!quiet) pictureNeed.set(key, true);
-    if (!quiet && pictures.has(key)) { if (files.has(pictureFrom.get(key))) fileOf(pictureFrom.get(key)); }
-    if (pictures.has(key)) return pictures.get(key);
+    if (!quiet && spare && spare.key !== key) dropSpare();
+    if (pictures.has(key)) {
+      if (quiet || pictureDone.has(key)) return pictures.get(key);
+      if (pictureFrom.get(key) === image) { if (files.has(image)) fileOf(image); return pictures.get(key); }
+      /* still being made ahead from a larger copy: the light one now, that one after it */
+      spare = { key, image: pictureFrom.get(key), promise: pictures.get(key) };
+      pictureNeed.set(key, false);
+      pictures.delete(key);
+    }
     if (quiet) pictureNeed.set(key, false);
-    const promise = makePicture(stopKey, image, quiet, key);
+    /* the copy it is made sharp from, asked for along with the small one */
+    if (!quiet && gl && image !== imageNow(stopKey)) fileOf(imageNow(stopKey)).catch(() => {});
+    const promise = makePicture(stopKey, image, quiet, quiet ? key : null);
     pictures.set(key, promise);
     pictureFrom.set(key, image);
-    promise.catch(() => { if (pictures.get(key) === promise) { pictures.delete(key); pictureFrom.delete(key); } });
+    pictureDone.delete(key);
+    promise.then(() => { if (pictures.get(key) === promise) pictureDone.add(key); }, () => { if (pictures.get(key) === promise) { pictures.delete(key); pictureFrom.delete(key); } });
     /* Keeps the stop's own picture and those of the stops it leads to on the graphics card (ON_CARD at most); older ones
        are let go (their files stay in memory, so one comes back without fetching). */
     const idOf = (k) => (realOf(k) ? realOf(k).id : k);
@@ -446,6 +476,7 @@
       pictures.delete(old);
       pictureNeed.delete(old);
       pictureFrom.delete(old);
+      pictureDone.delete(old);
     }
     return promise;
   };
@@ -1063,7 +1094,10 @@
     const here = order.indexOf(room);
     const steps = (key) => (order.indexOf(key) - here + order.length) % order.length;
     const stops = [...new Set(out.map((link) => link.to))].sort((a, b) => steps(a) - steps(b)).map((key, i) => () => (TOUCH || i >= ON_CARD - 1 ? fileOf(imageNow(key), true) : loadPicture(key, true)));
-    planAhead([...films, ...stops]);
+    /* First this room made sharp, in the line's copy (the visitor is looking at it); then the ways on, light copies first; then this room's full picture, where the line's was a lighter one. */
+    const stop = room;
+    const light = [...new Set(out.map((link) => link.to))].map((key) => () => fileOf(lightImage(key), true));
+    planAhead([() => sharpen(stop, imageNow, true), ...films, ...light, ...stops, () => sharpen(stop, imageBest)]);
   };
   /* Resolves once the video's first frame is on screen. */
   const firstFrame = (video) => new Promise((done) => {
@@ -1125,7 +1159,6 @@
     draw();
     /* the rooms-ahead window moves with the visitor (PERFORMANCE PHASE 01) */
     if (keeper.gen) keepAll();
-    sharpen(key);
   };
 
   /* The video made from the start angle nearest a view's yaw. */
@@ -1413,9 +1446,15 @@
       await Walkthrough.ready;
       const known = (key) => tour.rooms[key];
       planAhead([
+        ...[...ready, ...keys].filter(known).map((key) => () => fileOf(lightImage(key), true)),
         ...ready.filter(known).map((key) => () => (TOUCH ? fileOf(imageNow(key), true) : loadPicture(key, true))),
         ...keys.filter(known).map((key) => () => fileOf(imageNow(key), true)),
       ]);
+    },
+    /* For app.js, soon after Start: the first look of these rooms (all of them if none are named) kept in memory. */
+    async firstLooks(keys = null) {
+      await Walkthrough.ready;
+      for (const key of keys || Object.keys(tour.rooms)) if (tour.rooms[key]) await fileOf(firstLook(key), true).catch(() => {});
     },
     set hold(value) { held = !!value; },
     /* For app.js (2026-12-12): keep every file of the walkthrough in memory, then `extra`, within KEEP_BUDGET. */

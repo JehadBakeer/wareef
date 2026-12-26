@@ -1322,7 +1322,6 @@
   }, true);
   /* Outside the house sits in the card's empty space (owner 12-19): sideways, at the top of the side column; upright,
      in the wider margin beside the plan; in the card's top strip only when neither has room. */
-  let gutterSpot = null;
   const placeHouse = (st) => {
     const hb = $.houseBtn;
     if (!cardBox || !pv || !root.classList.contains('wx-cardpad')) { hb.classList.remove('is-gutter'); return; }
@@ -1331,17 +1330,17 @@
       const hr = $.planHead.getBoundingClientRect();
       spot = { x: hr.left + hr.width / 2, y: hr.bottom + 14, w: hr.width - 16, top: true };
     } else {
-      const at = placeOf(pv);
-      const mid = fitMid(pv)[0] + st.left; /* without the drag, or a small one swaps its side */
+      /* Always from the whole plan, never from its zoom, drag or pull: the button stays the same size, shape and place
+         (owner 12-26: "make it static"; pulling out made it wider and could swap its side). */
+      const at = placeOf({ ...pv, zoom: 1, panX: 0, panY: 0 });
+      const mid = fitMid(pv)[0] + st.left;
       const gR = cardBox.x + cardBox.w - (mid + at.ew / 2);
       const gL = (mid - at.ew / 2) - cardBox.x;
       const g = Math.max(gR, gL);
       const pt = (pv.pad && pv.pad.t) || 0;
-      const boxKey = [cardBox.x, cardBox.y, cardBox.w, cardBox.h, pv.level, ar()].join();
-      /* Zoomed in, it keeps the place it had with the whole plan showing (owner 12-22: icons flicker while the plan is pinched). */
-      if ((pv.zoom || 1) > 1.01) spot = gutterSpot && gutterSpot.key === boxKey ? gutterSpot.spot : null;
-      else if (g >= 62) spot = { x: gR >= gL ? cardBox.x + cardBox.w - gR / 2 : cardBox.x + gL / 2, y: cardBox.y + pt + 4, w: g - 10 };
-      if ((pv.zoom || 1) <= 1.01) gutterSpot = { key: boxKey, spot };
+      /* the plan sits in the middle: a rounding hair between the two margins must not choose the side */
+      const right = gR >= gL - 1;
+      if (g >= 62) spot = { x: right ? cardBox.x + cardBox.w - gR / 2 : cardBox.x + gL / 2, y: cardBox.y + pt + 4, w: g - 10 };
     }
     hb.classList.toggle('is-gutter', !!spot && !sideLayout);
     hb.classList.toggle('is-col', !!spot && sideLayout);

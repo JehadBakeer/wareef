@@ -767,6 +767,7 @@ html.small .wx-bar-room .wx-sep { margin-inline: 2px; }
   .wx-sheet:has(.wx-trap) { padding: 10px 20px calc(8px + var(--safe-b)); gap: 6px; }
   .wx-sheet:has(.wx-trap) h2 { margin-top: 2px; font-size: 22px; }
   .wx-sheet:has(.wx-trap) .wx-field { gap: 4px; }
+  .wx-sheet:has(.wx-trap) .wx-numbers { align-items: end; }
   .wx-sheet:has(.wx-trap) .wx-field input { min-height: 46px; }
   .wx-sheet:has(.wx-trap) .wx-when span { min-height: 44px; }
   .wx-sheet:has(.wx-trap) .wx-main { min-height: 50px; margin-top: 0; }

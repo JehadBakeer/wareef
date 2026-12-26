@@ -2065,7 +2065,7 @@
       setTimeout(() => { if (el.isConnected) close(); }, 200);
     };
     el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp); else end(0, true); }, { passive: true });
-    el.addEventListener('touchmove', (e) => { if (move(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp) && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchmove', (e) => { if ((move(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp) || (!from && el.scrollHeight <= el.clientHeight)) && e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('touchend', (e) => end(e.changedTouches[0].clientY, false, e.timeStamp));
     el.addEventListener('touchcancel', () => end(0, true));
     el.addEventListener('pointerdown', (e) => {

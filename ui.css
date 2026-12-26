@@ -240,7 +240,9 @@ html[dir="rtl"] .wx-flip svg { transform: scaleX(-1); }
 .wx-when input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
 .wx-when input:focus-visible + span { box-shadow: 0 0 0 3px rgba(36, 52, 60, 0.25); }
 .wx-when[data-bad] span { border-color: #b4532a; }
-.wx-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+/* Hidden where it stands, never parked off to the side: in Arabic, far left counts as more page to scroll to, and the whole
+   form slid away sideways under the finger (owner 12-26). */
+.wx-trap { position: absolute; top: 0; inset-inline-start: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; clip-path: inset(50%); pointer-events: none; }
 .wx-sheet .wx-main:disabled { opacity: 0.6; cursor: default; }
 .wx-msg { font-size: 15px; min-height: 0; color: var(--slate); }
 .wx-msg.is-bad { color: #9a3f1c; }
@@ -750,9 +752,27 @@ html.small .wx-bar-room .wx-sep { margin-inline: 2px; }
 @media (max-height: 500px) { .wx-roomline .wx-book { margin-top: 8px; min-height: 40px; } }
 @media (max-width: 360px) { .wx-book { padding: 0 13px; font-size: 14px; } .wx .wx-plan .wx-plan-foot .wx-foot-acts .wx-main { padding: 0 14px; font-size: 14px; } }
 
-/* The sheets with a handle slide down to close (ui.js slideToClose); the page behind never moves with them. */
-.wx-sheet, .wx-details { overscroll-behavior: contain; }
+/* The sheets with a handle slide down to close (ui.js slideToClose); the page behind never moves with them.
+   Nothing else moves them (owner 12-26: "make it static"): no sideways, no bounce; one taller than the screen still
+   scrolls up and down. */
+.wx-sheet, .wx-details { overflow-x: hidden; overscroll-behavior: none; touch-action: pan-y; }
 .wx-sheet::before, .wx-details:not(.is-desk)::before { cursor: grab; }
+/* The visit form fits an upright phone whole, so there is nothing to scroll (owner 12-26) */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 830px) {
+  .wx-sheet:has(.wx-trap) { padding-bottom: calc(10px + var(--safe-b)); gap: 8px; }
+  .wx-sheet:has(.wx-trap) form { gap: 9px !important; }
+  .wx-sheet:has(.wx-trap) .wx-msg:empty { display: none; }
+}
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 740px) {
+  .wx-sheet:has(.wx-trap) { padding: 10px 20px calc(8px + var(--safe-b)); gap: 6px; }
+  .wx-sheet:has(.wx-trap) h2 { margin-top: 2px; font-size: 22px; }
+  .wx-sheet:has(.wx-trap) .wx-field { gap: 4px; }
+  .wx-sheet:has(.wx-trap) .wx-numbers { align-items: end; }
+  .wx-sheet:has(.wx-trap) .wx-field input { min-height: 46px; }
+  .wx-sheet:has(.wx-trap) .wx-when span { min-height: 44px; }
+  .wx-sheet:has(.wx-trap) .wx-main { min-height: 50px; margin-top: 0; }
+  .wx-sheet:has(.wx-trap) .wx-wa, .wx-sheet:has(.wx-trap) .wx-text { min-height: 44px; }
+}
 
 /* Message us on WhatsApp, in the visit form (a placeholder until the number is in ui.js CONTACT) */
 .wx-wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
